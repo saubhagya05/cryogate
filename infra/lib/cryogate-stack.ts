@@ -79,8 +79,22 @@ export class CryoGateStack extends Stack {
     const reorderFn = fn("DispatchReorderFn", "handlers.workflow.dispatch_reorder", 15, 256);
     const investigateFn = fn("InvestigatorFn", "handlers.workflow.investigate", 90);
     const completeFn = fn("CompleteFn", "handlers.workflow.complete", 15, 256);
-    const apiFn = fn("ApiFn", "handlers.api.handler", 20);
+    const apiFn = fn("ApiFn", "handlers.api.handler", 29);
     alerts.grantPublish(reorderFn);
+    const shakeFn = new lambda.DockerImageFunction(this, "ShakeTestCvFn", {
+      code: lambda.DockerImageCode.fromImageAsset(path.join(ROOT, "backend"), { file: "cv/Dockerfile" }),
+      architecture: lambda.Architecture.X86_64,
+      memorySize: 1536,
+      timeout: Duration.seconds(30),
+      environment: { DATA_BUCKET: data.bucketName },
+      logGroup: new logs.LogGroup(this, "ShakeTestCvFnLogs", {
+        retention: logs.RetentionDays.TWO_WEEKS,
+        removalPolicy: RemovalPolicy.DESTROY,
+      }),
+    });
+    data.grantReadWrite(shakeFn);
+    shakeFn.grantInvoke(apiFn);
+    apiFn.addEnvironment("SHAKE_CV_FN", shakeFn.functionName);
     investigateFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ["bedrock:InvokeModel", "bedrock:Converse"],
       resources: ["*"],

@@ -18,6 +18,8 @@ from cryogate.thermal import LoggerFormatError, parse_logger_csv
 PRESETS = Path(__file__).resolve().parents[1] / "presets"
 _ID = re.compile(r"^[A-Za-z0-9-]{3,64}$")
 _sfn = boto3.client("stepfunctions")
+_lambda = boto3.client("lambda")
+_s3 = boto3.client("s3")
 
 
 def _resp(status: int, body) -> dict:
@@ -93,6 +95,11 @@ def get_shipment(sid: str) -> dict | None:
     if not ship:
         return None
     ship["lots"] = store.get_lots(sid)
+    for lot in ship["lots"]:
+        key = ((lot.get("shake_test") or {}).get("metrics") or {}).get("annotated_key")
+        if key:
+            lot["shake_test"]["annotated_url"] = _s3.generate_presigned_url(
+                "get_object", Params={"Bucket": store.bucket(), "Key": key}, ExpiresIn=3600)
     for name in ("series", "weather"):
         try:
             ship[name] = json.loads(store.get_text(f"derived/{sid}/{name}.json"))
@@ -111,16 +118,41 @@ def _lot_with_token(sid: str, lot_id: str, kind: str):
     return state, item["task_token"]
 
 
+def _run_cv(sid: str, lot_id: str, body: dict) -> dict:
+    raw = base64.b64decode(str(body["image_b64"]).split(",")[-1], validate=False)
+    if not 1_000 <= len(raw) <= 5_000_000:
+        raise ValueError("The photo must be between 1 KB and 5 MB.")
+    stamp = time.strftime("%H%M%S", time.gmtime())
+    image_key = f"raw/{sid}/shake/{lot_id}-{stamp}.jpg"
+    store.put_object(image_key, raw, "image/jpeg")
+    payload = {"image_key": image_key, "annotated_key": f"derived/{sid}/shake/{lot_id}-{stamp}.png"}
+    if isinstance(body.get("boxes"), dict):
+        payload["boxes"] = body["boxes"]
+    resp = _lambda.invoke(FunctionName=os.environ["SHAKE_CV_FN"], Payload=json.dumps(payload).encode())
+    result = json.loads(resp["Payload"].read())
+    if resp.get("FunctionError"):
+        raise RuntimeError(f"Shake Test reader failed: {result.get('errorMessage', 'unknown error')}")
+    return result
+
+
 def shake_test(sid: str, lot_id: str, body: dict) -> dict:
     state, token = _lot_with_token(sid, lot_id, "shake")
-    verdict = str(body.get("verdict", "")).upper()
-    if verdict not in ("PASS", "FAIL"):
-        raise ValueError("verdict must be PASS or FAIL.")
-    method = "manual-pooled" if state["status"] == d.AWAITING_POOLED else body.get("method", "manual")
-    state = d.apply_shake_result(state, verdict == "PASS", method, body.get("metrics"))
+    if body.get("image_b64"):
+        reading = _run_cv(sid, lot_id, body)
+        if reading["verdict"] not in ("PASS", "FAIL"):
+            return {"lot": state, "reading": reading, "applied": False}  # stays paused; retake the photo
+        passed, method, metrics = reading["passed"], "opencv", reading
+    elif state["status"] == d.AWAITING_POOLED:
+        verdict = str(body.get("verdict", "")).upper()
+        if verdict not in ("PASS", "FAIL"):
+            raise ValueError("verdict must be PASS or FAIL.")
+        passed, method, metrics, reading = verdict == "PASS", "manual-pooled", {"recorded_by": "pharmacist"}, None
+    else:
+        raise ValueError("Upload a photo of the control and test vials for an in-vial Shake Test.")
+    state = d.apply_shake_result(state, passed, method, metrics)
     store.put_lot(sid, state)
     _sfn.send_task_success(taskToken=token, output=json.dumps({"status": state["status"]}))
-    return state
+    return {"lot": state, "reading": reading, "applied": True}
 
 
 def approve(sid: str, lot_id: str, body: dict) -> dict:
@@ -161,3 +193,5 @@ def handler(event, _ctx):
         return _resp(404, {"error": str(exc)})
     except (ValueError, LoggerFormatError, json.JSONDecodeError, KeyError, TypeError) as exc:
         return _resp(400, {"error": str(exc)})
+    except RuntimeError as exc:
+        return _resp(502, {"error": str(exc)})
