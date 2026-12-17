@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -14,15 +15,27 @@ _cache: dict[str, str] = {}
 PROMPT = """You are a cold-chain investigator helping a district vaccine-store pharmacist in India.
 You do NOT decide whether vaccines are released; deterministic rules and a pharmacist do that.
 Using ONLY the facts below, return JSON with keys:
-root_cause_en (2-3 sentences: what happened, where, and the most likely cause),
-root_cause_hi (the same in clear, natural Hindi in Devanagari, as a pharmacist in North India would say it),
-pharmacist_brief_en (one short action line per lot group, matching each lot's status exactly),
-pharmacist_brief_hi (the same lines in natural Hindi in Devanagari; keep vaccine names and lot IDs in English),
-capa_recommendations (3 short, specific preventive actions for this route and season).
+root_cause_en: 2-3 plain sentences: what happened, where on the route, and the most likely cause.
+root_cause_hi: the same in clear, natural Hindi (Devanagari), as a pharmacist in North India would say it.
+pharmacist_brief_en: exactly one line per lot, in the lots' order: "<vaccine> (<lot>): <action>". Use the lot's
+  "action" text in plain words; you may add a short reason. Never write status codes such as AWAITING_SHAKE_TEST.
+pharmacist_brief_hi: the same lines in natural Hindi, same count and order; keep vaccine names and lot IDs in English.
+capa_recommendations: 3 short, specific preventive actions for this route and season.
 Write temperatures with one decimal and "°C". Use only numbers that appear in the facts.
-Never say a lot is safe or released unless its status says so.
+Never say a lot is safe or released unless its action says so.
 FACTS:
 {facts}"""
+
+
+ACTION = {
+    "AWAITING_PHARMACIST_APPROVAL": "safe to use once the pharmacist signs off",
+    "AWAITING_SHAKE_TEST": "run the WHO Shake Test against a frozen control before any use",
+    "AWAITING_POOLED_SHAKE_TEST": "run a pooled Shake Test (single-dose vials) before any use",
+    "QUARANTINE_HEAT_REVIEW": "hold for a heat-stability review",
+    "DESTROY": "quarantine and destroy; a replacement has been requested",
+    "RELEASED": "released by the pharmacist",
+    "RELEASE_BLOCKED": "release blocked by policy",
+}
 
 
 def _facts(shipment: dict, lots: list[dict], corr: dict, base: dict) -> str:
@@ -30,10 +43,10 @@ def _facts(shipment: dict, lots: list[dict], corr: dict, base: dict) -> str:
         "route": [p["name"] for p in shipment["manifest"]["route"]],
         "thermal": shipment["thermal"],
         "matched_ambient": corr.get("matched"),
-        "lots": [{"lot": l["lot_id"], "vaccine": l["vaccine"]["display_name"], "status": l["status"],
-                  "reason": l["reason"]} for l in lots],
+        "lots": [{"lot": l["lot_id"], "vaccine": l["vaccine"]["display_name"],
+                  "action": ACTION.get(l["status"], l["status"]), "reason": l["reason"]} for l in lots],
         "deterministic_root_cause": base["root_cause_en"],
-    }, indent=1)
+    }, indent=1, ensure_ascii=False)
 
 
 def _parse(text: str) -> dict:
@@ -42,6 +55,13 @@ def _parse(text: str) -> dict:
     for k in KEYS:
         if k not in d:
             raise ValueError(f"missing {k}")
+    en, hi = d["pharmacist_brief_en"], d["pharmacist_brief_hi"]
+    if not (1 <= len(en) <= 10) or len(hi) != len(en) or len(set(hi)) != len(hi):
+        raise ValueError("Hindi brief does not match the English brief line for line")
+    if not 2 <= len(d["capa_recommendations"]) <= 5:
+        raise ValueError("expected 2-5 CAPA recommendations")
+    if re.search(r"\b(AWAITING|QUARANTINE|RELEASE_BLOCKED)_?[A-Z_]*\b", json.dumps(d)):
+        raise ValueError("status codes leaked into the brief")
     return d
 
 
@@ -82,52 +102,109 @@ def _gemini_key() -> str:
     return _cache["key"]
 
 
-def _gemini_call(model: str, prompt: str) -> str:
+_STR = {"type": "STRING"}
+_LIST = {"type": "ARRAY", "items": _STR}
+SCHEMA = {"type": "OBJECT", "required": list(KEYS), "properties": {
+    "root_cause_en": _STR, "root_cause_hi": _STR, "pharmacist_brief_en": _LIST,
+    "pharmacist_brief_hi": _LIST, "capa_recommendations": _LIST}}
+
+# Fast models first: the brief must land while the pharmacist is still looking at the screen.
+FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-flash-latest")
+
+
+def _gemini_call(model: str, prompt: str, timeout: float = 30) -> str:
     body = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
-                       "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}}).encode()
+                       "generationConfig": {"temperature": 0.2, "maxOutputTokens": 2048,
+                                            "responseMimeType": "application/json", "responseSchema": SCHEMA}}).encode()
     req = urllib.request.Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         data=body, headers={"Content-Type": "application/json", "x-goog-api-key": _gemini_key()})
-    with urllib.request.urlopen(req, timeout=40) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         d = json.loads(r.read())
-    return d["candidates"][0]["content"]["parts"][0]["text"]
+    return "".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"] if not p.get("thought"))
 
 
-def _latest_flash() -> str:
-    """Pick the newest Flash model this key can call, so a retired model name never breaks the demo."""
-    req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
-                                 headers={"x-goog-api-key": _gemini_key()})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        models = json.loads(r.read()).get("models", [])
-    names = [m["name"].split("/", 1)[1] for m in models
-             if "generateContent" in m.get("supportedGenerationMethods", [])
-             and re.fullmatch(r"gemini-[\d.]+-flash", m["name"].split("/", 1)[1])]
-    if not names:
-        raise RuntimeError("no Gemini Flash model available for this key")
-    return max(names, key=lambda n: [int(x) for x in re.findall(r"\d+", n)])
+def _gemini(prompt: str, facts: str, budget_s: float = 110) -> tuple[dict, str]:
+    """Try fast models in turn until one returns a valid, number-faithful brief within the budget."""
+    deadline = time.monotonic() + budget_s
+    first = os.environ.get("GEMINI_MODEL")
+    models = list(dict.fromkeys(([first] if first else []) + ([_cache["model"]] if "model" in _cache else [])
+                                + list(FALLBACK_MODELS)))
+    errors, key_refreshed = [], False
+    for model in models:
+        left = deadline - time.monotonic()
+        if left < 5:
+            break
+        try:
+            d = _parse(_gemini_call(model, prompt, timeout=min(30, left)))
+            check_numbers(d, facts)
+            _cache["model"] = model
+            return d, model
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401, 403) and not key_refreshed:  # the key may have been rotated since caching
+                _cache.pop("key", None)
+                key_refreshed = True
+            elif e.code in (429, 503) and deadline - time.monotonic() > 15:  # overloaded: one short retry
+                time.sleep(2)
+                try:
+                    d = _parse(_gemini_call(model, prompt, timeout=min(30, deadline - time.monotonic())))
+                    check_numbers(d, facts)
+                    _cache["model"] = model
+                    return d, model
+                except Exception as e2:  # noqa: BLE001 - any failure moves on to the next model
+                    errors.append(f"{model}:{getattr(e2, 'code', type(e2).__name__)}")
+                    continue
+            errors.append(f"{model}:{e.code}")
+        except (TimeoutError, urllib.error.URLError, ValueError, KeyError, IndexError) as e:
+            errors.append(f"{model}:{type(e).__name__}")
+    raise RuntimeError("Gemini unavailable (" + ", ".join(errors) + ")")
 
 
-def _gemini(prompt: str) -> tuple[str, str]:
-    model = _cache.get("model") or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+PROMPT_VERSION = "2"
+
+
+def _cache_key(provider: str, facts: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(f"{PROMPT_VERSION}|{provider}|{facts}".encode()).hexdigest()
+
+
+def _cached(key: str) -> dict | None:
+    if not os.environ.get("DATA_BUCKET"):
+        return None
     try:
-        text = _gemini_call(model, prompt)
-    except urllib.error.HTTPError as e:
-        if e.code != 404:
-            raise
-        model = _latest_flash()
-        text = _gemini_call(model, prompt)
-    _cache["model"] = model
-    return text, model
+        from . import store
+
+        return json.loads(store.get_text(f"ai-cache/{key}.json"))
+    except Exception:  # noqa: BLE001 - a miss or any storage error just means "call the model"
+        return None
+
+
+def _remember(key: str, value: dict) -> None:
+    if os.environ.get("DATA_BUCKET"):
+        try:
+            from . import store
+
+            store.put_object(f"ai-cache/{key}.json", json.dumps(value, ensure_ascii=False), "application/json")
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def enrich(provider: str, shipment: dict, lots: list[dict], corr: dict, base: dict) -> dict:
+    """Ask the model to phrase the engine's facts. Identical facts reuse the last verified answer, which keeps
+    repeated demo runs instant and stops a public URL from spending the model quota."""
     facts = _facts(shipment, lots, corr, base)
+    key = _cache_key(provider, facts)
+    hit = _cached(key)
+    if hit:
+        return {**base, **{k: hit[k] for k in KEYS}, "provider": f"{hit['provider']} · cached"}
     prompt = PROMPT.format(facts=facts)
     if provider == "bedrock":
         text, label = _bedrock(prompt), f"bedrock · {os.environ.get('BEDROCK_MODEL_ID', 'nova')}"
+        d = _parse(text)
+        check_numbers(d, facts)
     else:
-        text, model = _gemini(prompt)
+        d, model = _gemini(prompt, facts)
         label = f"gemini · {model}"
-    d = _parse(text)
-    check_numbers(d, facts)
+    _remember(key, {**{k: d[k] for k in KEYS}, "provider": label})
     return {**base, **{k: d[k] for k in KEYS}, "provider": label}

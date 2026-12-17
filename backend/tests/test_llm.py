@@ -28,7 +28,29 @@ def test_invented_number_is_rejected():
 
 
 def test_enrich_uses_model_text_and_labels_provider(monkeypatch):
-    monkeypatch.setattr(llm, "_gemini", lambda prompt: (json.dumps(_out()), "gemini-x-flash"))
+    monkeypatch.setattr(llm, "_gemini", lambda prompt, facts: (_out(), "gemini-x-flash"))
     monkeypatch.setattr(llm, "_facts", lambda *a: FACTS)
     r = llm.enrich("gemini", {}, [], {}, {"provider": "deterministic", "root_cause_en": "x"})
     assert r["provider"] == "gemini · gemini-x-flash" and r["root_cause_hi"].startswith("लॉगर")
+
+
+def test_falls_through_to_next_model(monkeypatch):
+    calls = []
+
+    def fake(model, prompt, timeout=30):
+        calls.append(model)
+        if len(calls) == 1:
+            raise TimeoutError()
+        return json.dumps(_out())
+
+    monkeypatch.setattr(llm, "_gemini_call", fake)
+    llm._cache.pop("model", None)
+    d, model = llm._gemini("p", FACTS)
+    assert calls == list(llm.FALLBACK_MODELS[:2]) and model == llm.FALLBACK_MODELS[1]
+
+
+def test_all_models_failing_raises(monkeypatch):
+    monkeypatch.setattr(llm, "_gemini_call", lambda *a, **k: json.dumps(_out(root_cause_en="It hit -9.9 °C.")))
+    llm._cache.pop("model", None)
+    with pytest.raises(RuntimeError, match="Gemini unavailable"):
+        llm._gemini("p", FACTS)

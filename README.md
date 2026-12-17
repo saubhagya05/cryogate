@@ -39,8 +39,12 @@ pharmacist at a district store, at 7 a.m., with a CSV file.
    principal from releasing, whatever the context says. On every shipment CryoGate submits a release request as the
    investigator agent, with every flag in its favour, and the console shows Cedar's live `DENY`.
 6. **Explains the night.** Real hourly weather for each route point (Open-Meteo archive, elevation-corrected) is
-   matched to the freeze window, then turned into a root cause, a pharmacist brief in English and Hindi, and
-   corrective actions. The narrative only phrases numbers computed by the engine; it cannot change a verdict.
+   matched to the freeze window. Google Gemini then writes the root cause, a pharmacist brief in English and Hindi,
+   and corrective actions, from the engine's facts only. Code enforces it: an answer containing any number that is
+   not in the facts, or a Hindi brief that does not match the English line for line, is rejected and the next model
+   is tried; if none succeeds, a rules-engine brief (also in English and Hindi) is used. Answers are cached by a
+   hash of the facts, so repeated runs are instant and a public URL cannot drain the quota. The AI cannot change a
+   verdict.
 
 ## Architecture
 
@@ -72,6 +76,7 @@ All infrastructure is AWS CDK v2 (TypeScript) in [`infra/`](infra/lib/cryogate-s
 | Amazon DynamoDB | Shipments and lots, parked task tokens |
 | Amazon S3 | Raw logger files, derived series, weather, photos |
 | Amazon SNS | Quarantine alerts and replacement orders |
+| AWS Secrets Manager | Gemini API key, readable only by the investigator |
 | Amazon API Gateway | HTTP API with throttling and CORS locked to the console |
 | AWS Amplify Hosting | The console, over HTTPS (needed for the camera) |
 | AWS CDK | Everything above as code |
@@ -100,6 +105,9 @@ python scripts/shake_e2e.py                         # end-to-end check against t
   fell to about −3.5 °C during the freeze window. Lot costs are illustrative.
 - **Thresholds** follow WHO guidance where WHO gives a number (for example Hep B at −0.5 °C) and use a conservative 0 °C
   elsewhere. This is a decision-support prototype, not a validated medical device.
+- **AI model.** Amazon Bedrock access was not approved for this new account during the event, so the investigator
+  uses Google Gemini (AI Studio API key); the Bedrock (Amazon Nova) path is implemented and switches on with
+  `aiProvider: "bedrock"` in `infra/cdk.json`.
 - **Built with AI assistance.** Code was written with Claude Code (Anthropic). The product idea, decisions and
   testing direction are the team's.
 

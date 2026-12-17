@@ -90,7 +90,7 @@ export class CryoGateStack extends Stack {
     const thermalFn = fn("ThermalParseFn", "handlers.workflow.thermal_parse", 30);
     const waitFn = fn("WaitForHumanFn", "handlers.workflow.wait_for_task", 15, 256);
     const reorderFn = fn("DispatchReorderFn", "handlers.workflow.dispatch_reorder", 15, 256);
-    const investigateFn = fn("InvestigatorFn", "handlers.workflow.investigate", 90);
+    const investigateFn = fn("InvestigatorFn", "handlers.workflow.investigate", 150);
     const completeFn = fn("CompleteFn", "handlers.workflow.complete", 15, 256);
     const apiFn = fn("ApiFn", "handlers.api.handler", 29);
     alerts.grantPublish(reorderFn);

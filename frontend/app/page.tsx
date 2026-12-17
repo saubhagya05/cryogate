@@ -18,8 +18,8 @@ const VACCINE_SHORT: Record<string, string> = {
   OPV: "OPV", IPV: "IPV", PENTAVALENT: "Penta", HEPB: "Hep B", DPT: "DPT", TT: "TT", BCG: "BCG", MEASLES_MR: "MR", PCV: "PCV",
 };
 
-function Rail({ presets, history, active, creating, onCreate, onOpen }: {
-  presets: Preset[]; history: ShipmentSummary[]; active: string | null; creating: string | null;
+function Rail({ presets, history, loaded, active, creating, onCreate, onOpen }: {
+  presets: Preset[]; history: ShipmentSummary[]; loaded: boolean; active: string | null; creating: string | null;
   onCreate: (id: string) => void; onOpen: (id: string) => void;
 }) {
   return (
@@ -63,7 +63,7 @@ function Rail({ presets, history, active, creating, onCreate, onOpen }: {
               <span className="hist-sub"><span>{h.title}</span><span>· {ago(h.created_at)}</span></span>
             </button>
           ))}
-          {!history.length && <div className="faint" style={{ fontSize: 12 }}>No shipments yet.</div>}
+          {!history.length && (loaded ? <div className="faint" style={{ fontSize: 12 }}>No shipments yet.</div> : <div className="skeleton" style={{ height: 120 }} />)}
         </div>
       </div>
 
@@ -244,6 +244,7 @@ export default function Page() {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [history, setHistory] = useState<ShipmentSummary[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [sid, setSid] = useState<string | null>(null);
   const [ship, setShip] = useState<Shipment | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
@@ -254,7 +255,7 @@ export default function Page() {
   const shipRef = useRef<Shipment | null>(null);
   shipRef.current = ship;
 
-  const loadHistory = useCallback(() => api.shipments().then(setHistory).catch(() => {}), []);
+  const loadHistory = useCallback(() => api.shipments().then(setHistory).catch(() => {}).finally(() => setHistoryLoaded(true)), []);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("s");
@@ -326,7 +327,7 @@ export default function Page() {
 
   return (
     <div className="shell">
-      <Rail presets={presets} history={history} active={sid} creating={creating} onCreate={create} onOpen={select} />
+      <Rail presets={presets} history={history} loaded={historyLoaded} active={sid} creating={creating} onCreate={create} onOpen={select} />
       <main className="main">
         <div className="main-inner">
           {err && <div className="alert danger">{err}</div>}

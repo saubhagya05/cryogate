@@ -17,6 +17,7 @@ export default function AwsProof({ ship }: { ship: Shipment }) {
     { icon: <Bucket size={15} />, svc: "Amazon S3", what: "Raw logger CSV, derived series, weather, photos", id: `raw/${ship.shipment_id}/logger.csv` },
     { icon: <Lock size={15} />, svc: "Amazon S3 Object Lock", what: "CAPA report stored write-once (governance mode) with its SHA-256", id: ship.report ? `sha256 ${ship.report.sha256.slice(0, 16)}… · ${ship.report.lock_mode ?? ""}` : "generate a CAPA report" },
     { icon: <Bell size={15} />, svc: "Amazon SNS", what: "Quarantine alert and replacement order", id: reorders.length ? reorders.map((l) => l.reorder!.sns_message_id.slice(0, 13)).join(", ") : "no destroyed lots" },
+    { icon: <Lock size={15} />, svc: "AWS Secrets Manager", what: "Gemini API key, readable only by the investigator Lambda", id: ship.investigator?.provider ?? "…" },
     { icon: <Lock size={15} />, svc: "Amazon API Gateway", what: "HTTP API, throttled to 10 req/s, CORS locked to this console", id: API_URL.replace("https://", "") },
     { icon: <Cloud size={15} />, svc: "AWS Amplify Hosting", what: "This console, served over HTTPS from ap-south-1 (Mumbai)", id: typeof window !== "undefined" ? window.location.host : "" },
   ];

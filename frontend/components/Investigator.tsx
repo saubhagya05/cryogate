@@ -19,6 +19,12 @@ export default function Investigator({ ship }: { ship: Shipment }) {
   const hasHindi = (inv.pharmacist_brief_hi ?? []).length > 0;
   const brief = lang === "hi" && hasHindi ? inv.pharmacist_brief_hi : inv.pharmacist_brief_en;
   const aiDown = /unavailable|deterministic/i.test(inv.provider);
+  // "gemini · gemini-3.5-flash-lite · cached" -> "Gemini 3.5 Flash-Lite · cached"
+  const badge = inv.provider
+    .replace(/^gemini · gemini-/i, "Gemini ")
+    .replace(/^bedrock · /i, "Bedrock ")
+    .replace(/flash-lite/i, "Flash-Lite").replace(/\bflash\b/i, "Flash")
+    .replace(/-latest/i, "").replace(/(\d)-(Flash)/, "$1 $2");
   const m = inv.correlation?.matched;
 
   return (
@@ -26,7 +32,7 @@ export default function Investigator({ ship }: { ship: Shipment }) {
       <div className="card-h">
         <div className="card-t"><span className="ico"><Sparkle size={16} /></span>Root-cause investigator</div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span className={`chip sm ${aiDown ? "" : "tone-frost"}`} title={inv.provider}>{aiDown ? "Rules engine" : inv.provider}</span>
+          <span className={`chip sm ${aiDown ? "" : "tone-frost"}`} title={inv.provider}>{aiDown ? "Rules engine" : badge}</span>
           {hasHindi && (
             <div className="seg" role="group" aria-label="Language">
               <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")}>EN</button>
