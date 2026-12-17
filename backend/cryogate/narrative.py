@@ -25,10 +25,10 @@ def deterministic_brief(shipment: dict, lots: list[dict], corr: dict) -> dict:
         amb = matched["ambient_min_c"] if matched else None
         if matched and amb is not None and amb < 0:
             cause = (f"{logged} Real weather data shows the outside air at {matched['name']} fell to "
-                     f"{amb:.1f} °C in that window, so a halt in freezing air is the likely cause.")
+                     f"{amb:.1f} °C in that window, so exposure to freezing air there is the likely cause.")
             cause_hi = (f"{logged_hi} मौसम के असली आँकड़ों के अनुसार उसी समय {matched['name']} पर "
-                        f"बाहर की हवा {amb:.1f} °C तक ठंडी थी, इसलिए जमा देने वाली हवा में रुकना "
-                        "सबसे संभावित कारण है।")
+                        f"बाहर की हवा {amb:.1f} °C तक ठंडी थी, इसलिए वहाँ जमा देने वाली हवा के संपर्क में "
+                        "आना सबसे संभावित कारण है।")
         elif matched and amb is not None:
             cause = (f"{logged} The outside air along the route stayed at or above {amb:.1f} °C, "
                      "so weather alone does not explain it. Check for unconditioned ice packs touching the vials.")

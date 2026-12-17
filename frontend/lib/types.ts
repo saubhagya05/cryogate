@@ -150,6 +150,7 @@ export interface Shipment {
     weather_sources?: string[];
   } | null;
   lots: Lot[];
+  report?: Report | null;
   series: { ts: string; temp_c: number }[] | null;
   weather: WeatherPoint[] | null;
 }
@@ -178,4 +179,17 @@ export interface ShakeReading {
 export interface Policy {
   id: string;
   text: string;
+}
+
+export interface Report {
+  key: string;
+  sha256: string;
+  logger_sha256: string;
+  version_id?: string;
+  lock_mode?: string;
+  retain_until?: string | null;
+  generated_at: number;
+  final: boolean;
+  bytes: number;
+  url?: string;
 }

@@ -31,8 +31,8 @@ export default function SafetyWall({ ship, policies }: { ship: Shipment; policie
       </div>
       <div className="wall-body">
         <div className="wall-q">
-          On every shipment the investigator AI itself asks Cedar to release <span className="mono" style={{ color: "var(--text)" }}>{probe.lot_id}</span>,
-          with every flag set in its favour: no breach, Shake Test passed, pharmacist approved.
+          On every shipment CryoGate asks Cedar to release <span className="mono" style={{ color: "var(--text)" }}>{probe.lot_id}</span> as
+          the investigator AI, with every flag set in its favour: no breach, Shake Test passed, pharmacist approved.
         </div>
         <div className="wall-verdict">
           <span className="wall-deny">{probe.decision}</span>

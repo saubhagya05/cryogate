@@ -1,8 +1,8 @@
 """Vaccine registry.
 
 Freeze rules follow the corrected spec (planning notes are kept outside this repo):
-- Hepatitis B freezes at about -0.5 C and freezing destroys potency (WHO, Temperature sensitivity of vaccines).
-- WHO gives no single freezing point for IPV, DTP, TT or PCV, so CryoGate uses a conservative 0.0 C.
+- Hepatitis B freezes at about -0.5 °C and freezing destroys potency (WHO, Temperature sensitivity of vaccines).
+- WHO gives no single freezing point for IPV, DTP, TT or PCV, so CryoGate uses a conservative 0.0 °C.
 - Freeze-tolerant vaccines (OPV, BCG, measles-rubella) are never freeze-breached.
 Costs per dose are ILLUSTRATIVE values used only for the "value protected" estimate.
 """
@@ -38,8 +38,8 @@ class Vaccine:
         return d
 
 
-_WHO_HEPB = "WHO: HepB vaccine freezes at about -0.5 C and freezing destroys potency"
-_CONSERVATIVE = "WHO gives no single freezing point; CryoGate uses a conservative 0.0 C"
+_WHO_HEPB = "WHO: HepB vaccine freezes at about -0.5 °C and freezing destroys potency"
+_CONSERVATIVE = "WHO gives no single freezing point; CryoGate uses a conservative 0.0 °C"
 
 VACCINES: dict[str, Vaccine] = {
     v.code: v

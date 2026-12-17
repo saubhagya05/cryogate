@@ -11,6 +11,7 @@ import Investigator from "@/components/Investigator";
 import AwsProof from "@/components/AwsProof";
 import ShakeTestModal from "@/components/ShakeTestModal";
 import ApproveModal from "@/components/ApproveModal";
+import ReportButton from "@/components/ReportButton";
 import { Check, Clock, Pin, Plus, Rupee, Snowflake, Thermo, Truck } from "@/components/icons";
 
 const VACCINE_SHORT: Record<string, string> = {
@@ -110,13 +111,30 @@ function Hero({ presets, creating, onCreate }: { presets: Preset[]; creating: st
             </button>
           ))}
         </div>
+        <div className="triage">
+          <div className="tri">
+            <span className="chip sm tone-safe"><i className="dot" /> Release</span>
+            <b>Freeze-tolerant</b>
+            <span>OPV, BCG, MR shrug off the cold. A pharmacist signs off and they go out.</span>
+          </div>
+          <div className="tri">
+            <span className="chip sm tone-warn"><i className="dot" /> Shake Test</span>
+            <b>Aluminium-adsorbed</b>
+            <span>Penta, DPT, Hep B, TT may be damaged. A phone photo of the WHO Shake Test decides.</span>
+          </div>
+          <div className="tri">
+            <span className="chip sm tone-danger"><i className="dot" /> Destroy &amp; reorder</span>
+            <b>Not adsorbed</b>
+            <span>IPV damage is invisible. The lot is quarantined and a replacement ordered.</span>
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-function ShipmentView({ ship, policies, onShake, onApprove }: {
-  ship: Shipment; policies: Policy[]; onShake: (l: Lot) => void; onApprove: (l: Lot) => void;
+function ShipmentView({ ship, policies, onShake, onApprove, onChange }: {
+  ship: Shipment; policies: Policy[]; onShake: (l: Lot) => void; onApprove: (l: Lot) => void; onChange: () => void;
 }) {
   const t = ship.thermal;
   const tot = ship.totals;
@@ -145,6 +163,7 @@ function ShipmentView({ ship, policies, onShake, onApprove }: {
                 : <span className="chip tone-warn pulse"><i className="dot" /> {open} lot{open === 1 ? "" : "s"} need{open === 1 ? "s" : ""} a human</span>}
             {ship.manifest?.modelled && <span className="chip">Modelled logger trace · real weather</span>}
           </div>
+          <div style={{ marginTop: 12 }}><ReportButton ship={ship} onMade={onChange} /></div>
         </div>
         <div className="route" aria-label="Route">
           {route.map((r, i) => (
@@ -314,7 +333,7 @@ export default function Page() {
           {!ready ? null : !sid ? (
             <Hero presets={presets} creating={creating} onCreate={create} />
           ) : ship ? (
-            <ShipmentView ship={ship} policies={policies} onShake={setShakeLot} onApprove={setApproveLot} />
+            <ShipmentView ship={ship} policies={policies} onShake={setShakeLot} onApprove={setApproveLot} onChange={refresh} />
           ) : (
             <>
               <div className="skeleton" style={{ height: 90 }} />

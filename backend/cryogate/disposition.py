@@ -52,25 +52,25 @@ def context_for(lot_state: dict, pharmacist_approved: bool) -> ReleaseContext:
 def _engine_status(facts: LotFacts, breach) -> tuple[str, str]:
     v = get_vaccine(facts.vaccine_code)
     if breach.heat_breached:
-        return HEAT_REVIEW, f"Above {v.heat_threshold_c:g} C for {breach.heat_window.minutes:.0f} min: hold and check the VVM."
+        return HEAT_REVIEW, f"Above {v.heat_threshold_c:g} °C for {breach.heat_window.minutes:.0f} min: hold and check the VVM."
     if breach.freeze_breached and not facts.shake_test_applicable:
         return DESTROY, (
-            f"Freeze-sensitive and not aluminium-adsorbed: at or below {v.freeze_threshold_c:g} C for "
+            f"Freeze-sensitive and not aluminium-adsorbed: at or below {v.freeze_threshold_c:g} °C for "
             f"{breach.freeze_window.minutes:.0f} min. The Shake Test cannot detect this damage."
         )
     if breach.freeze_breached and facts.single_dose:
         return AWAITING_POOLED, (
-            f"At or below {v.freeze_threshold_c:g} C for {breach.freeze_window.minutes:.0f} min. "
+            f"At or below {v.freeze_threshold_c:g} °C for {breach.freeze_window.minutes:.0f} min. "
             "Single-dose vials: run a pooled Shake Test and record the result."
         )
     if breach.freeze_breached:
         return AWAITING_SHAKE, (
-            f"At or below {v.freeze_threshold_c:g} C for {breach.freeze_window.minutes:.0f} min. "
+            f"At or below {v.freeze_threshold_c:g} °C for {breach.freeze_window.minutes:.0f} min. "
             "Aluminium-adsorbed: a WHO Shake Test against a frozen control decides."
         )
     if not v.freeze_sensitive:
         return AWAITING_APPROVAL, "Freeze-tolerant and no heat excursion: safe to release."
-    return AWAITING_APPROVAL, f"Never at or below {v.freeze_threshold_c:g} C for 15 min: safe to release."
+    return AWAITING_APPROVAL, f"Never at or below {v.freeze_threshold_c:g} °C for 15 min: safe to release."
 
 
 def assess_lot(lot: dict, readings: list[Reading], gate=None) -> dict:

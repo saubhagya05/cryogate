@@ -91,7 +91,7 @@ def parse_logger_csv(text: str) -> list[Reading]:
         if ts.tzinfo is None:
             raise LoggerFormatError(f"Row {i}: timestamp needs a UTC offset, e.g. +05:30")
         if not -60.0 <= temp <= 60.0:
-            raise LoggerFormatError(f"Row {i}: temperature {temp} C is outside the logger range")
+            raise LoggerFormatError(f"Row {i}: temperature {temp} °C is outside the logger range")
         out.append(Reading(ts, temp))
     if len(out) < 2:
         raise LoggerFormatError("At least two readings are needed.")

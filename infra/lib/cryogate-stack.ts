@@ -45,6 +45,17 @@ export class CryoGateStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
     });
     const alerts = new sns.Topic(this, "QuarantineAlerts", { displayName: "CryoGate quarantine and reorder" });
+    // CAPA reports: write-once audit records. Object Lock (governance, 1 day by default) blocks silent
+    // overwrites and deletes; RETAIN because locked objects cannot be auto-deleted on stack teardown.
+    const reports = new s3.Bucket(this, "ReportBucket", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      versioned: true,
+      objectLockEnabled: true,
+      objectLockDefaultRetention: s3.ObjectLockRetention.governance(Duration.days(1)),
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
 
     // ---------- lambdas ----------
     const code = lambda.Code.fromAsset(path.join(ROOT, "build", "lambda"));
@@ -95,6 +106,8 @@ export class CryoGateStack extends Stack {
     });
     data.grantReadWrite(shakeFn);
     shakeFn.grantInvoke(apiFn);
+    reports.grantReadWrite(apiFn);
+    apiFn.addEnvironment("REPORT_BUCKET", reports.bucketName);
     apiFn.addEnvironment("SHAKE_CV_FN", shakeFn.functionName);
     investigateFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ["bedrock:InvokeModel", "bedrock:Converse"],
@@ -239,5 +252,6 @@ export class CryoGateStack extends Stack {
     new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
     new CfnOutput(this, "StateMachineArn", { value: machine.stateMachineArn });
     new CfnOutput(this, "AlertTopicArn", { value: alerts.topicArn });
+    new CfnOutput(this, "ReportBucketName", { value: reports.bucketName });
   }
 }

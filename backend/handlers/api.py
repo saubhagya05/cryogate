@@ -104,6 +104,9 @@ def get_shipment(sid: str) -> dict | None:
         if key:
             lot["shake_test"]["annotated_url"] = _s3.generate_presigned_url(
                 "get_object", Params={"Bucket": store.bucket(), "Key": key}, ExpiresIn=3600)
+    rep = ship.get("report")
+    if rep and os.environ.get("REPORT_BUCKET"):
+        rep["url"] = _presign(os.environ["REPORT_BUCKET"], rep["key"], 3600, f"CryoGate-CAPA-{sid}.pdf")
     for name in ("series", "weather"):
         try:
             ship[name] = json.loads(store.get_text(f"derived/{sid}/{name}.json"))
@@ -171,6 +174,39 @@ def approve(sid: str, lot_id: str, body: dict) -> dict:
     return state
 
 
+def _presign(bucket: str, key: str, expires: int = 3600, filename: str | None = None) -> str:
+    params = {"Bucket": bucket, "Key": key}
+    if filename:
+        params["ResponseContentDisposition"] = f'inline; filename="{filename}"'
+    return _s3.generate_presigned_url("get_object", Params=params, ExpiresIn=expires)
+
+
+def make_report(sid: str) -> dict:
+    """Render the CAPA PDF, store it write-once under S3 Object Lock and record its hash on the shipment."""
+    from cryogate.report import build_pdf, sha256
+
+    ship = get_shipment(sid)
+    if not ship:
+        raise LookupError("Shipment not found.")
+    if not ship.get("thermal"):
+        raise ValueError("The shipment is still being analysed.")
+    logger_hash = sha256(store.get_text(f"raw/{sid}/logger.csv").encode())
+    now = time.time()
+    pdf = build_pdf(ship, logger_hash, now)
+    digest = sha256(pdf)
+    bucket = os.environ["REPORT_BUCKET"]
+    key = f"reports/{sid}/capa-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime(now))}.pdf"
+    put = _s3.put_object(Bucket=bucket, Key=key, Body=pdf, ContentType="application/pdf",
+                         ChecksumAlgorithm="SHA256", Metadata={"sha256": digest, "logger-sha256": logger_hash})
+    head = _s3.head_object(Bucket=bucket, Key=key)
+    record = {"key": key, "sha256": digest, "logger_sha256": logger_hash, "version_id": put.get("VersionId"),
+              "lock_mode": head.get("ObjectLockMode"),
+              "retain_until": head["ObjectLockRetainUntilDate"].isoformat() if head.get("ObjectLockRetainUntilDate") else None,
+              "generated_at": int(now), "final": ship.get("status") == "COMPLETE", "bytes": len(pdf)}
+    store.update_shipment(sid, report=record)
+    return {**record, "url": _presign(bucket, key, 900, f"CryoGate-CAPA-{sid}.pdf")}
+
+
 def handler(event, _ctx):
     method = event["requestContext"]["http"]["method"]
     path = event.get("rawPath", "/")
@@ -195,6 +231,8 @@ def handler(event, _ctx):
                 return _resp(200, store.list_shipments())
             if len(parts) >= 2 and not _ID.match(parts[1]):
                 return _resp(400, {"error": "Bad shipment id."})
+            if method == "POST" and len(parts) == 3 and parts[2] == "report":
+                return _resp(201, make_report(parts[1]))
             if method == "GET" and len(parts) == 2:
                 ship = get_shipment(parts[1])
                 return _resp(200, ship) if ship else _resp(404, {"error": "Shipment not found."})

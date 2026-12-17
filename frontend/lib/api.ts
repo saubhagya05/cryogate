@@ -1,4 +1,4 @@
-import type { Lot, Policy, Preset, ShakeReading, Shipment, ShipmentSummary } from "./types";
+import type { Lot, Policy, Preset, Report, ShakeReading, Shipment, ShipmentSummary } from "./types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
@@ -46,6 +46,7 @@ export const api = {
   shakeTestPooled: (sid: string, lot: string, verdict: "PASS" | "FAIL") =>
     call<{ lot: Lot; reading: ShakeReading | null; applied: boolean }>(
       "POST", `/shipments/${encodeURIComponent(sid)}/lots/${encodeURIComponent(lot)}/shake-test`, { verdict }),
+  report: (sid: string) => call<Report>("POST", `/shipments/${encodeURIComponent(sid)}/report`),
   approve: (sid: string, lot: string, pharmacist_name: string) =>
     call<Lot>("POST", `/shipments/${encodeURIComponent(sid)}/lots/${encodeURIComponent(lot)}/approve`, {
       pharmacist_name,

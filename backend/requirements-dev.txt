@@ -1,0 +1,8 @@
+# Local development and tests. The Lambda bundle installs cedarpy only (scripts/build_lambda.py);
+# the Shake Test container installs OpenCV and NumPy (backend/cv/Dockerfile).
+boto3==1.45.2
+cedarpy==4.12.2
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pytest==9.2.0
+reportlab==5.1.3
