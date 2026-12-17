@@ -14,3 +14,12 @@ def test_blames_weather_only_when_air_was_below_zero():
 
 def test_no_weather_is_said_plainly():
     assert "unavailable" in deterministic_brief(SHIP, [], {"matched": None})["root_cause_en"]
+
+
+def test_brief_has_hindi_for_every_english_line():
+    lots = [{"status": "DESTROY", "lot_id": "L1", "vaccine": {"display_name": "IPV"}},
+            {"status": "AWAITING_SHAKE_TEST", "lot_id": "L2", "vaccine": {"display_name": "Penta"}}]
+    b = deterministic_brief(SHIP, lots, {"matched": None})
+    assert len(b["pharmacist_brief_hi"]) == len(b["pharmacist_brief_en"]) == 2
+    assert all(any("ऀ" <= ch <= "ॿ" for ch in line) for line in b["pharmacist_brief_hi"])
+    assert "°C" in b["root_cause_en"] and "°C" in b["root_cause_hi"]

@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import boto3
+from botocore.config import Config
 
 from cryogate import disposition as d
 from cryogate import store
@@ -19,7 +20,10 @@ PRESETS = Path(__file__).resolve().parents[1] / "presets"
 _ID = re.compile(r"^[A-Za-z0-9-]{3,64}$")
 _sfn = boto3.client("stepfunctions")
 _lambda = boto3.client("lambda")
-_s3 = boto3.client("s3")
+_REGION = os.environ.get("AWS_REGION", "ap-south-1")
+# Regional endpoint + SigV4, so presigned photo URLs validate for a bucket in ap-south-1.
+_s3 = boto3.client("s3", region_name=_REGION, endpoint_url=f"https://s3.{_REGION}.amazonaws.com",
+                   config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
 
 
 def _resp(status: int, body) -> dict:
@@ -132,6 +136,9 @@ def _run_cv(sid: str, lot_id: str, body: dict) -> dict:
     result = json.loads(resp["Payload"].read())
     if resp.get("FunctionError"):
         raise RuntimeError(f"Shake Test reader failed: {result.get('errorMessage', 'unknown error')}")
+    if result.get("annotated_key"):
+        result["annotated_url"] = _s3.generate_presigned_url(
+            "get_object", Params={"Bucket": store.bucket(), "Key": result["annotated_key"]}, ExpiresIn=3600)
     return result
 
 
@@ -141,7 +148,8 @@ def shake_test(sid: str, lot_id: str, body: dict) -> dict:
         reading = _run_cv(sid, lot_id, body)
         if reading["verdict"] not in ("PASS", "FAIL"):
             return {"lot": state, "reading": reading, "applied": False}  # stays paused; retake the photo
-        passed, method, metrics = reading["passed"], "opencv", reading
+        passed, method = reading["passed"], "opencv"
+        metrics = {k: v for k, v in reading.items() if k != "annotated_url"}  # presigned URLs expire; keep the key
     elif state["status"] == d.AWAITING_POOLED:
         verdict = str(body.get("verdict", "")).upper()
         if verdict not in ("PASS", "FAIL"):
@@ -173,6 +181,13 @@ def handler(event, _ctx):
                                "ai_provider": os.environ.get("AI_PROVIDER", "none")})
         if method == "GET" and parts == ["presets"]:
             return _resp(200, _presets())
+        if method == "POST" and parts == ["warm"]:
+            # Fire-and-forget: start a Shake Test container so the real reading skips the cold start.
+            _lambda.invoke(FunctionName=os.environ["SHAKE_CV_FN"], InvocationType="Event", Payload=b'{"warm": true}')
+            return _resp(202, {"warming": True})
+        if method == "GET" and parts == ["policies"]:
+            from cryogate.cedar.policies import POLICIES
+            return _resp(200, [{"id": pid, "text": text.strip()} for pid, text in POLICIES])
         if parts[:1] == ["shipments"]:
             if method == "POST" and len(parts) == 1:
                 return _resp(201, create_shipment(_body(event)))

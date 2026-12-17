@@ -1,6 +1,7 @@
 import * as path from "path";
 import { CfnOutput, Duration, RemovalPolicy, Stack, StackProps } from "aws-cdk-lib";
 import { Construct } from "constructs";
+import * as amplify from "aws-cdk-lib/aws-amplify";
 import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
@@ -167,9 +168,34 @@ export class CryoGateStack extends Stack {
     apiFn.addEnvironment("STATE_MACHINE_ARN", machine.stateMachineArn);
 
     // ---------- API ----------
+    // ---------- website: Amplify Hosting (manual zip deploys, see scripts/deploy_site.py) ----------
+    const siteApp = new amplify.CfnApp(this, "ConsoleApp", {
+      name: "cryogate-console",
+      platform: "WEB",
+      customHeaders: [
+        "customHeaders:",
+        "  - pattern: '**'",
+        "    headers:",
+        "      - key: Strict-Transport-Security",
+        "        value: max-age=31536000",
+        "      - key: X-Content-Type-Options",
+        "        value: nosniff",
+        "      - key: Referrer-Policy",
+        "        value: same-origin",
+        "      - key: Permissions-Policy",
+        "        value: camera=(self)",
+      ].join("\n"),
+    });
+    const siteBranch = new amplify.CfnBranch(this, "ConsoleMain", {
+      appId: siteApp.attrAppId,
+      branchName: "main",
+      stage: "PRODUCTION",
+    });
+    const siteOrigin = `https://${siteBranch.branchName}.${siteApp.attrDefaultDomain}`;
+
     const api = new apigw.HttpApi(this, "CryoGateApi", {
       corsPreflight: {
-        allowOrigins: ["*"],
+        allowOrigins: [siteOrigin, "http://localhost:3000"],
         allowMethods: [apigw.CorsHttpMethod.GET, apigw.CorsHttpMethod.POST],
         allowHeaders: ["content-type"],
       },
@@ -208,6 +234,8 @@ export class CryoGateStack extends Stack {
     new CfnOutput(this, "SiteUrl", { value: `https://${dist.distributionDomainName}` });
     }
 
+    new CfnOutput(this, "ConsoleUrl", { value: siteOrigin });
+    new CfnOutput(this, "ConsoleAppId", { value: siteApp.attrAppId });
     new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
     new CfnOutput(this, "StateMachineArn", { value: machine.stateMachineArn });
     new CfnOutput(this, "AlertTopicArn", { value: alerts.topicArn });

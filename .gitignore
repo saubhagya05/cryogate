@@ -10,3 +10,6 @@ build/
 .DS_Store
 frontend/.next/
 frontend/out/
+.env.local
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo

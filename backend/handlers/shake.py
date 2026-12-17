@@ -9,6 +9,8 @@ _s3 = boto3.client("s3")
 
 
 def handler(event, _ctx):
+    if event.get("warm"):  # pre-warm ping sent when the Shake Test dialog opens
+        return {"warm": True}
     bucket = os.environ["DATA_BUCKET"]
     img = _s3.get_object(Bucket=bucket, Key=event["image_key"])["Body"].read()
     reading, png = analyze(img, event.get("boxes"))

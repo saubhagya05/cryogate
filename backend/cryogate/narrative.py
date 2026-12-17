@@ -8,38 +8,63 @@ import os
 
 
 def deterministic_brief(shipment: dict, lots: list[dict], corr: dict) -> dict:
+    """Plain-language brief from the computed facts only, in English and Hindi. Used as-is when no AI
+    provider is configured, and as the fallback when one fails."""
     th = shipment["thermal"]
     w = th.get("longest_subzero")
     matched = (corr or {}).get("matched")
     if not w:
         cause = "No sub-zero period was recorded."
+        cause_hi = "शून्य से नीचे का कोई समय दर्ज नहीं हुआ।"
     else:
-        logged = (f"The logger stayed below 0 C for {w['minutes']:.0f} minutes, from {w['start'][11:16]} "
-                  f"to {w['end'][11:16]}, reaching {th['min_c']:.1f} C.")
-        if matched and matched["ambient_min_c"] is not None and matched["ambient_min_c"] < 0:
+        start, end, mins, low = w["start"][11:16], w["end"][11:16], w["minutes"], th["min_c"]
+        logged = (f"The logger stayed below 0 °C for {mins:.0f} minutes, from {start} "
+                  f"to {end}, reaching {low:.1f} °C.")
+        logged_hi = (f"लॉगर {start} से {end} तक, {mins:.0f} मिनट 0 °C से नीचे रहा "
+                     f"और {low:.1f} °C तक पहुँचा।")
+        amb = matched["ambient_min_c"] if matched else None
+        if matched and amb is not None and amb < 0:
             cause = (f"{logged} Real weather data shows the outside air at {matched['name']} fell to "
-                     f"{matched['ambient_min_c']:.1f} C in that window, so a halt in freezing air is the likely cause.")
-        elif matched:
-            cause = (f"{logged} The outside air along the route stayed at or above {matched['ambient_min_c']:.1f} C, "
+                     f"{amb:.1f} °C in that window, so a halt in freezing air is the likely cause.")
+            cause_hi = (f"{logged_hi} मौसम के असली आँकड़ों के अनुसार उसी समय {matched['name']} पर "
+                        f"बाहर की हवा {amb:.1f} °C तक ठंडी थी, इसलिए जमा देने वाली हवा में रुकना "
+                        "सबसे संभावित कारण है।")
+        elif matched and amb is not None:
+            cause = (f"{logged} The outside air along the route stayed at or above {amb:.1f} °C, "
                      "so weather alone does not explain it. Check for unconditioned ice packs touching the vials.")
+            cause_hi = (f"{logged_hi} रास्ते में बाहर की हवा {amb:.1f} °C या उससे ऊपर रही, इसलिए "
+                        "सिर्फ़ मौसम इसका कारण नहीं है। जाँचें कि बिना कंडीशन किए आइस पैक शीशियों "
+                        "को छू तो नहीं रहे थे।")
         else:
             cause = f"{logged} Weather data was unavailable, so the cause could not be matched to the route."
-    by = {}
+            cause_hi = f"{logged_hi} मौसम के आँकड़े उपलब्ध नहीं थे, इसलिए कारण का रास्ते से मिलान नहीं हो सका।"
+    by: dict[str, list[str]] = {}
     for l in lots:
         by.setdefault(l["status"], []).append(f"{l['vaccine']['display_name']} ({l['lot_id']})")
-    bullets = []
+    shake = by.get("AWAITING_SHAKE_TEST", []) + by.get("AWAITING_POOLED_SHAKE_TEST", [])
+    en, hi = [], []
     if by.get("AWAITING_PHARMACIST_APPROVAL"):
-        bullets.append("Ready for your approval: " + ", ".join(by["AWAITING_PHARMACIST_APPROVAL"]) + ".")
+        names = ", ".join(by["AWAITING_PHARMACIST_APPROVAL"])
+        en.append(f"Ready for your approval: {names}.")
+        hi.append(f"आपकी मंज़ूरी के लिए तैयार: {names}।")
     if by.get("DESTROY"):
-        bullets.append("Quarantine and destroy, replacement requested: " + ", ".join(by["DESTROY"]) + ".")
-    if by.get("AWAITING_SHAKE_TEST") or by.get("AWAITING_POOLED_SHAKE_TEST"):
-        bullets.append("Run the WHO Shake Test before use: " + ", ".join(
-            by.get("AWAITING_SHAKE_TEST", []) + by.get("AWAITING_POOLED_SHAKE_TEST", [])) + ".")
+        names = ", ".join(by["DESTROY"])
+        en.append(f"Quarantine and destroy, replacement requested: {names}.")
+        hi.append(f"अलग रखें और नष्ट करें, नया स्टॉक मँगाया जा चुका है: {names}।")
+    if shake:
+        names = ", ".join(shake)
+        en.append(f"Run the WHO Shake Test before use: {names}.")
+        hi.append(f"इस्तेमाल से पहले WHO शेक टेस्ट करें: {names}।")
+    if by.get("QUARANTINE_HEAT_REVIEW"):
+        names = ", ".join(by["QUARANTINE_HEAT_REVIEW"])
+        en.append(f"Hold for a heat-stability review: {names}.")
+        hi.append(f"गर्मी से स्थिरता की जाँच तक रोक कर रखें: {names}।")
     return {
         "provider": "deterministic",
         "root_cause_en": cause,
-        "pharmacist_brief_en": bullets,
-        "pharmacist_brief_hi": [],
+        "root_cause_hi": cause_hi,
+        "pharmacist_brief_en": en,
+        "pharmacist_brief_hi": hi,
         "capa_recommendations": [
             "Avoid overnight halts on open ridges; if unavoidable, move cold boxes indoors.",
             "Condition ice packs before packing so they cannot freeze the vaccines.",
