@@ -9,18 +9,21 @@
       "name": "Chandigarh Regional Vaccine Store",
       "lat": 30.7333,
       "lon": 76.7794,
+      "elevation_m": 321,
       "role": "origin"
     },
     {
-      "name": "Shimla / Kufri ridge hub",
-      "lat": 31.1048,
-      "lon": 77.1734,
+      "name": "Kufri ridge halt (near Shimla)",
+      "lat": 31.0977,
+      "lon": 77.2676,
+      "elevation_m": 2620,
       "role": "hub"
     },
     {
       "name": "Kullu District Hospital",
       "lat": 31.9579,
       "lon": 77.1095,
+      "elevation_m": 1220,
       "role": "destination"
     }
   ],

@@ -52,9 +52,9 @@ write("shimla-kullu-dec2026", {
     "logger_id": "LT-DEMO-0417",
     "modelled": True,
     "route": [
-        {"name": "Chandigarh Regional Vaccine Store", "lat": 30.7333, "lon": 76.7794, "role": "origin"},
-        {"name": "Shimla / Kufri ridge hub", "lat": 31.1048, "lon": 77.1734, "role": "hub"},
-        {"name": "Kullu District Hospital", "lat": 31.9579, "lon": 77.1095, "role": "destination"},
+        {"name": "Chandigarh Regional Vaccine Store", "lat": 30.7333, "lon": 76.7794, "elevation_m": 321, "role": "origin"},
+        {"name": "Kufri ridge halt (near Shimla)", "lat": 31.0977, "lon": 77.2676, "elevation_m": 2620, "role": "hub"},
+        {"name": "Kullu District Hospital", "lat": 31.9579, "lon": 77.1095, "elevation_m": 1220, "role": "destination"},
     ],
     "lots": [
         {"lot_id": "LOT-OPV-2612A", "vaccine_code": "OPV", "doses": 1200, "vial_type": "MULTI_DOSE"},
@@ -64,10 +64,10 @@ write("shimla-kullu-dec2026", {
 }, shimla)
 
 dehradun = trace(
-    "2026-01-15T20:00", "2026-01-16T09:00",
-    [("2026-01-15T20:00", 3.9), ("2026-01-16T00:30", 2.8), ("2026-01-16T01:45", 0.3),
-     ("2026-01-16T02:00", -0.1), ("2026-01-16T02:30", -0.3), ("2026-01-16T02:45", -0.1),
-     ("2026-01-16T03:00", 0.4), ("2026-01-16T05:00", 3.2), ("2026-01-16T09:00", 4.1)],
+    "2026-01-28T20:00", "2026-01-29T09:00",
+    [("2026-01-28T20:00", 3.9), ("2026-01-29T00:30", 2.8), ("2026-01-29T01:45", 0.3),
+     ("2026-01-29T02:00", -0.1), ("2026-01-29T02:30", -0.3), ("2026-01-29T02:45", -0.1),
+     ("2026-01-29T03:00", 0.4), ("2026-01-29T05:00", 3.2), ("2026-01-29T09:00", 4.1)],
 )
 write("dehradun-mussoorie-jan2026", {
     "preset_id": "dehradun-mussoorie-jan2026",
@@ -76,8 +76,8 @@ write("dehradun-mussoorie-jan2026", {
     "logger_id": "LT-DEMO-0109",
     "modelled": True,
     "route": [
-        {"name": "Dehradun District Vaccine Store", "lat": 30.3165, "lon": 78.0322, "role": "origin"},
-        {"name": "Mussoorie Hill PHC", "lat": 30.4598, "lon": 78.0644, "role": "destination"},
+        {"name": "Dehradun District Vaccine Store", "lat": 30.3165, "lon": 78.0322, "elevation_m": 640, "role": "origin"},
+        {"name": "Mussoorie Hill PHC", "lat": 30.4598, "lon": 78.0644, "elevation_m": 2000, "role": "destination"},
     ],
     "lots": [
         {"lot_id": "LOT-BCG-2601A", "vaccine_code": "BCG", "doses": 600, "vial_type": "MULTI_DOSE"},
