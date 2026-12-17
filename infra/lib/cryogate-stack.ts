@@ -12,6 +12,7 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as s3deploy from "aws-cdk-lib/aws-s3-deployment";
+import * as secrets from "aws-cdk-lib/aws-secretsmanager";
 import * as sns from "aws-cdk-lib/aws-sns";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import * as tasks from "aws-cdk-lib/aws-stepfunctions-tasks";
@@ -109,6 +110,16 @@ export class CryoGateStack extends Stack {
     reports.grantReadWrite(apiFn);
     apiFn.addEnvironment("REPORT_BUCKET", reports.bucketName);
     apiFn.addEnvironment("SHAKE_CV_FN", shakeFn.functionName);
+    // Gemini API key: CDK creates the secret with a throwaway value; the owner overwrites it from their own
+    // terminal (never through code or chat). Only the investigator can read it.
+    const geminiKey = new secrets.Secret(this, "GeminiApiKey", {
+      secretName: "cryogate/gemini-api-key",
+      description: "Google AI Studio API key for the CryoGate investigator (set by the owner)",
+      generateSecretString: { passwordLength: 16, excludePunctuation: true },
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    geminiKey.grantRead(investigateFn);
+    investigateFn.addEnvironment("GEMINI_SECRET_ID", geminiKey.secretName);
     investigateFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ["bedrock:InvokeModel", "bedrock:Converse"],
       resources: ["*"],

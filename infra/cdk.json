@@ -1,7 +1,7 @@
 {
   "app": "npx tsx bin/app.ts",
   "context": {
-    "aiProvider": "bedrock",
+    "aiProvider": "gemini",
     "cedarBackend": "local"
   }
 }
