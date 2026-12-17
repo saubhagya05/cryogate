@@ -70,6 +70,7 @@ def test_totals():
     lots = list(assess_all("shimla-kullu-dec2026").values())
     t = d.shipment_totals(lots)
     assert t["total_doses"] == 2400
-    assert t["value_protected_inr"] == 1200 * 18
+    assert t["value_released_inr"] == 0  # nothing counts as saved before a pharmacist signs
+    assert t["value_cleared_inr"] == 1200 * 18
     assert t["value_destroyed_inr"] == 400 * 165
-    assert t["value_pending_inr"] == 800 * 110
+    assert t["value_undecided_inr"] == 800 * 110

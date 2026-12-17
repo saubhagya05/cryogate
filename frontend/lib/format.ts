@@ -53,3 +53,23 @@ export const POLICY_LABEL: Record<string, string> = {
 };
 
 export const policyLabel = (id: string) => POLICY_LABEL[id] ?? id;
+
+/** Short, everyday names for the vaccine list and lot rows. */
+export const VACCINE_NAME: Record<string, string> = {
+  OPV: "Oral polio (OPV)", IPV: "Injectable polio (IPV)", PENTAVALENT: "Pentavalent", HEPB: "Hepatitis B",
+  DPT: "DPT", TT: "Tetanus (TT)", BCG: "BCG", MEASLES_MR: "Measles-Rubella", PCV: "Pneumococcal (PCV)",
+};
+export const vaccineName = (code: string) => VACCINE_NAME[code] ?? code;
+
+/** What a lot's status means for the person holding the box, in one line. */
+export const PLAIN: Record<LotStatus, { title: string; tone: Tone }> = {
+  RELEASED: { title: "Released for use", tone: "safe" },
+  AWAITING_PHARMACIST_APPROVAL: { title: "Safe. Needs a pharmacist's sign-off", tone: "info" },
+  AWAITING_SHAKE_TEST: { title: "Needs a Shake Test", tone: "warn" },
+  AWAITING_POOLED_SHAKE_TEST: { title: "Needs a pooled Shake Test", tone: "warn" },
+  QUARANTINE_HEAT_REVIEW: { title: "Held: got too warm", tone: "warn" },
+  DESTROY: { title: "Destroy. Replacement ordered", tone: "danger" },
+  RELEASE_BLOCKED: { title: "Release blocked", tone: "danger" },
+};
+
+export const fmtDate = (iso: string) => dayMonth(iso);

@@ -25,26 +25,31 @@ pharmacist at a district store, at 7 a.m., with a CSV file.
 
 ## What CryoGate does
 
-1. **Reads the logger.** Upload the CSV, or run a demo preset. A Python Lambda computes the mean kinetic temperature
+1. **Reads the logger.** Upload a logger CSV, run one of two example nights, or build your own night with two
+   sliders (how cold, for how long) and your own vaccines and doses; the console marks built nights as modelled. A Python Lambda computes the mean kinetic temperature
    (USP <1079>), every continuous window below each vaccine's own freeze limit (15 min or more), and heat excursions
    above 8 °C (60 min or more).
-2. **Decides each lot** with per-vaccine rules: release-ready, Shake Test required, pooled Shake Test for single-dose
+2. **Decides each lot** in plain words, most urgent first, with per-vaccine rules: release-ready, Shake Test required, pooled Shake Test for single-dose
    vials, heat review, or destroy and reorder (SNS).
-3. **Pauses for humans.** AWS Step Functions runs one branch per lot and stops on `waitForTaskToken` until a Shake Test
+3. **Counts money only when it is decided.** Rupees move from *waiting for a test* to *safe, waiting for sign-off*
+   to *released* as each step happens; nothing counts as saved before a pharmacist signs.
+4. **Pauses for humans.** AWS Step Functions runs one branch per lot and stops on `waitForTaskToken` until a Shake Test
    photo or a pharmacist's sign-off arrives.
-4. **Reads the Shake Test from a photo.** OpenCV in a container Lambda finds the clear band in the frozen control and
+5. **Reads the Shake Test from a photo.** OpenCV in a container Lambda finds the clear band in the frozen control and
    the suspect vial, compares how fast each settled, and returns PASS, FAIL or a request to retake. An unclear photo
    never changes a verdict.
-5. **Enforces the safety wall with Cedar.** Every release is a Cedar authorization. Two policies forbid any AI
+6. **Enforces the safety wall with Cedar.** Every release is a Cedar authorization. Two policies forbid any AI
    principal from releasing, whatever the context says. On every shipment CryoGate submits a release request as the
    investigator agent, with every flag in its favour, and the console shows Cedar's live `DENY`.
-6. **Explains the night.** Real hourly weather for each route point (Open-Meteo archive, elevation-corrected) is
+7. **Explains the night.** Real hourly weather for each route point (Open-Meteo archive, elevation-corrected) is
    matched to the freeze window. Google Gemini then writes the root cause, a pharmacist brief in English and Hindi,
    and corrective actions, from the engine's facts only. Code enforces it: an answer containing any number that is
    not in the facts, or a Hindi brief that does not match the English line for line, is rejected and the next model
    is tried; if none succeeds, a rules-engine brief (also in English and Hindi) is used. Answers are cached by a
    hash of the facts, so repeated runs are instant and a public URL cannot drain the quota. The AI cannot change a
    verdict.
+8. **Shows its work.** Each shipment page streams that shipment's real AWS Step Functions event history (states
+   entered, Lambda calls, pauses for a person), read through the API with `GetExecutionHistory`.
 
 ## Architecture
 

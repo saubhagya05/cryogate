@@ -58,3 +58,12 @@ export const Plus = (p: P) => <Base {...p}><path d="M12 5v14M5 12h14" /></Base>;
 export const Rupee = (p: P) => <Base {...p}><path d="M6 4h12M6 8.5h12M9 4c4.5 0 6 2 6 4.5S13 13 9 13h-1l7.5 7" /></Base>;
 export const Pin = (p: P) => <Base {...p}><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1113 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></Base>;
 export const Doc = (p: P) => <Base {...p}><path d="M7 3h7l5 5v12a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></Base>;
+export const ArrowRight = (p: P) => <Base {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Base>;
+export const ArrowLeft = (p: P) => <Base {...p}><path d="M19 12H5M11 6l-6 6 6 6" /></Base>;
+export const Sliders = (p: P) => (
+  <Base {...p}><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></Base>
+);
+export const Pulse = (p: P) => <Base {...p}><path d="M3 12h4l2.5-6 4 12 2.5-6H21" /></Base>;
+export const Chevron = (p: P) => <Base {...p}><path d="M6 9l6 6 6-6" /></Base>;
+export const Trash = (p: P) => <Base {...p}><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13" /></Base>;
+export const Hourglass = (p: P) => <Base {...p}><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9" /></Base>;

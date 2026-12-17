@@ -169,7 +169,7 @@ export class CryoGateStack extends Stack {
       maxConcurrency: 12,
       resultPath: sfn.JsonPath.DISCARD,
     }).itemProcessor(route);
-    const investigate = invoke("StrandsInvestigator", investigateFn);
+    const investigate = invoke("AIInvestigator", investigateFn);
     investigate.addCatch(new sfn.Pass(this, "InvestigatorUnavailable"), { resultPath: "$.investigatorError" });
     const parallel = new sfn.Parallel(this, "LotsAndInvestigation", { resultPath: sfn.JsonPath.DISCARD })
       .branch(perLot)
@@ -189,6 +189,7 @@ export class CryoGateStack extends Stack {
     });
     machine.grantStartExecution(apiFn);
     machine.grantTaskResponse(apiFn);
+    machine.grantRead(apiFn); // execution history for the console's live activity feed
     apiFn.addEnvironment("STATE_MACHINE_ARN", machine.stateMachineArn);
 
     // ---------- API ----------

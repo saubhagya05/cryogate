@@ -70,6 +70,78 @@ def _validate_manifest(m: dict) -> None:
             raise ValueError(f"Vial type must be one of {VIAL_TYPES}.")
 
 
+def _from_builder(b: dict) -> tuple[dict, str]:
+    """A shipment from the console's builder: a real route, the person's own vaccines, and either an uploaded
+    logger file or a night shaped by two sliders (lowest temperature, time below 0 °C)."""
+    from cryogate.simulate import night_trace, to_csv
+
+    route_id = str(b.get("route_id", ""))
+    p = PRESETS / route_id
+    if not _ID.match(route_id) or not p.exists():
+        raise ValueError("Unknown route.")
+    base = json.loads((p / "manifest.json").read_text())
+    lots, counts = [], {}
+    for l in (b.get("lots") or [])[:8]:
+        code = str(l.get("vaccine_code", "")).upper()
+        counts[code] = counts.get(code, 0) + 1
+        lots.append({"lot_id": f"LOT-{code.replace('_', '')[:6]}-{counts[code]:02d}", "vaccine_code": code,
+                     "doses": int(l.get("doses", 0)), "vial_type": str(l.get("vial_type", "MULTI_DOSE"))})
+    stops = " to ".join(r["name"].split(" (")[0].split(" ")[0] for r in (base["route"][0], base["route"][-1]))
+    if b.get("csv"):
+        csv_text = str(b["csv"])
+        title, modelled = f"Uploaded logger · {stops}", False
+    else:
+        low, mins = float(b.get("low_c", -1)), float(b.get("below_min", 60))
+        csv_text = to_csv(night_trace(route_id, low, mins))
+        title, modelled = f"Your night · {stops} · {low:+.1f} °C".replace("-", "−"), True
+    manifest = {"title": title, "route": base["route"], "lots": lots, "modelled": modelled,
+                "logger_id": "LT-UPLOAD" if b.get("csv") else "LT-BUILDER"}
+    _validate_manifest(manifest)
+    return manifest, csv_text
+
+
+_EVENT_LABEL = {
+    "ExecutionStarted": "Workflow started", "ExecutionSucceeded": "Workflow finished",
+    "ExecutionFailed": "Workflow failed", "TaskStateEntered": "Step", "ParallelStateEntered": "Run in parallel",
+    "MapStateEntered": "One branch per lot", "MapIterationStarted": "Lot branch started",
+    "MapIterationSucceeded": "Lot branch finished", "TaskSubmitted": "Paused, waiting for a person",
+    "LambdaFunctionScheduled": "Lambda invoked", "LambdaFunctionSucceeded": "Lambda returned",
+    "LambdaFunctionFailed": "Lambda failed", "TaskSucceeded": "Resumed",
+}
+
+
+def activity(sid: str) -> dict:
+    """The real Step Functions event history for a shipment, trimmed to what a person can follow."""
+    ship = store.get_shipment(sid)
+    if not ship or not ship.get("execution_arn"):
+        raise LookupError("Shipment not found.")
+    arn = ship["execution_arn"]
+    desc = _sfn.describe_execution(executionArn=arn)
+    events = _sfn.get_execution_history(executionArn=arn, maxResults=200, reverseOrder=True,
+                                        includeExecutionData=False)["events"]
+    out = []
+    for e in reversed(events):
+        typ = e["type"]
+        if typ not in _EVENT_LABEL:
+            continue
+        detail = ""
+        for k in ("stateEnteredEventDetails", "taskSubmittedEventDetails", "taskScheduledEventDetails",
+                  "lambdaFunctionScheduledEventDetails"):
+            if k in e:
+                d = e[k]
+                detail = d.get("name") or d.get("resource") or d.get("resourceType") or ""
+                if "function:" in detail:
+                    detail = detail.split("function:")[-1].split(":")[0]
+        if typ == "TaskSubmitted":
+            detail = "task token parked in DynamoDB"
+        if "mapIterationStartedEventDetails" in e:
+            detail = f"#{e['mapIterationStartedEventDetails'].get('index', 0) + 1}"
+        out.append({"id": e["id"], "at": e["timestamp"].isoformat(), "type": typ,
+                    "label": _EVENT_LABEL[typ], "detail": detail})
+    return {"execution_arn": arn, "status": desc["status"], "started_at": desc["startDate"].isoformat(),
+            "region": _REGION, "events": out[-60:]}
+
+
 def create_shipment(body: dict) -> dict:
     if body.get("preset_id"):
         p = PRESETS / body["preset_id"]
@@ -77,6 +149,8 @@ def create_shipment(body: dict) -> dict:
             raise ValueError("Unknown preset.")
         manifest = json.loads((p / "manifest.json").read_text())
         csv_text = (p / "logger.csv").read_text()
+    elif body.get("builder"):
+        manifest, csv_text = _from_builder(body["builder"])
     else:
         manifest, csv_text = body.get("manifest") or {}, body.get("csv") or ""
         manifest.setdefault("title", "Uploaded shipment")
@@ -170,6 +244,8 @@ def approve(sid: str, lot_id: str, body: dict) -> dict:
     state, token = _lot_with_token(sid, lot_id, "approval")
     state = d.release_lot(state, body.get("pharmacist_name", ""))
     store.put_lot(sid, state)
+    # Money follows decisions: move this lot into "released" now, not when the whole shipment finishes.
+    store.update_shipment(sid, totals=d.shipment_totals(store.get_lots(sid)))
     _sfn.send_task_success(taskToken=token, output=json.dumps({"status": state["status"]}))
     return state
 
@@ -233,6 +309,8 @@ def handler(event, _ctx):
                 return _resp(400, {"error": "Bad shipment id."})
             if method == "POST" and len(parts) == 3 and parts[2] == "report":
                 return _resp(201, make_report(parts[1]))
+            if method == "GET" and len(parts) == 3 and parts[2] == "activity":
+                return _resp(200, activity(parts[1]))
             if method == "GET" and len(parts) == 2:
                 ship = get_shipment(parts[1])
                 return _resp(200, ship) if ship else _resp(404, {"error": "Shipment not found."})

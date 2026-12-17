@@ -7,7 +7,7 @@ RELEASE = 'action == CryoGate::Action::"ReleaseLot"'
 POLICIES: list[tuple[str, str]] = [
     (
         "forbid-ai-agent-release",
-        f'forbid (principal == CryoGate::Actor::"StrandsInvestigatorAgent", {RELEASE}, resource);',
+        f'forbid (principal == CryoGate::Actor::"AIInvestigatorAgent", {RELEASE}, resource);',
     ),
     (
         "forbid-any-ai-actor-release",

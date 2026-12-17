@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Shipment } from "@/lib/types";
 import { fmtC, hhmm } from "@/lib/format";
 
-const H = 320;
+const H = 280;
 const PAD = { l: 44, r: 16, t: 18, b: 30 };
 
 /** Logger timestamps carry their offset ("…+05:30"); Open-Meteo hours are naive IST ("2026-12-07T02:00"). */
@@ -79,14 +79,14 @@ export default function ThermalChart({ ship }: { ship: Shipment }) {
         aria-label={`Logger temperature from ${hhmm(pts[0].ts)} to ${hhmm(pts[pts.length - 1].ts)}, minimum ${fmtC(minPt.v)}`}>
         <defs>
           <linearGradient id="tg" x1="0" x2="0" y1={PAD.t} y2={PAD.t + ih} gradientUnits="userSpaceOnUse">
-            <stop offset={(y0 - PAD.t) / ih} stopColor="#7dd3fc" />
-            <stop offset={(y0 - PAD.t) / ih} stopColor="#fb7185" />
+            <stop offset={(y0 - PAD.t) / ih} stopColor="#8be9ff" />
+            <stop offset={(y0 - PAD.t) / ih} stopColor="#ff7a8a" />
           </linearGradient>
           <linearGradient id="ta" x1="0" x2="0" y1={PAD.t} y2={PAD.t + ih} gradientUnits="userSpaceOnUse">
-            <stop offset={0} stopColor="#38bdf8" stopOpacity={0.22} />
-            <stop offset={(y0 - PAD.t) / ih} stopColor="#38bdf8" stopOpacity={0.02} />
-            <stop offset={(y0 - PAD.t) / ih} stopColor="#fb7185" stopOpacity={0.04} />
-            <stop offset={1} stopColor="#fb7185" stopOpacity={0.35} />
+            <stop offset={0} stopColor="#8be9ff" stopOpacity={0.22} />
+            <stop offset={(y0 - PAD.t) / ih} stopColor="#8be9ff" stopOpacity={0.02} />
+            <stop offset={(y0 - PAD.t) / ih} stopColor="#ff7a8a" stopOpacity={0.04} />
+            <stop offset={1} stopColor="#ff7a8a" stopOpacity={0.35} />
           </linearGradient>
           <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation="3" result="b" />
@@ -103,7 +103,7 @@ export default function ThermalChart({ ship }: { ship: Shipment }) {
           <g>
             <rect x={x(toMs(win.start))} y={PAD.t} width={Math.max(2, x(toMs(win.end)) - x(toMs(win.start)))} height={ih}
               fill="rgba(251,113,133,0.09)" stroke="rgba(251,113,133,0.35)" strokeDasharray="3 3" />
-            <text x={x(toMs(win.start)) + 6} y={PAD.t + 13} fontSize="10.5" fill="#fda4af" fontWeight={600}>
+            <text x={x(toMs(win.start)) + 6} y={PAD.t + 13} fontSize="10.5" fill="#ffb3bd" fontWeight={600}>
               Freeze window {hhmm(win.start)}–{hhmm(win.end)}
             </text>
           </g>
@@ -111,25 +111,25 @@ export default function ThermalChart({ ship }: { ship: Shipment }) {
 
         {ticksY.map((v) => (
           <g key={v}>
-            <line x1={PAD.l} x2={PAD.l + iw} y1={y(v)} y2={y(v)} stroke="rgba(148,178,214,0.07)" />
-            <text x={PAD.l - 8} y={y(v) + 3.5} textAnchor="end" fontSize="10.5" fill="#536276" className="num">{v}°</text>
+            <line x1={PAD.l} x2={PAD.l + iw} y1={y(v)} y2={y(v)} stroke="rgba(255,255,255,0.08)" />
+            <text x={PAD.l - 8} y={y(v) + 3.5} textAnchor="end" fontSize="10.5" fill="#8794a8" className="num">{v}°</text>
           </g>
         ))}
         {ticksX.map((t) => (
-          <text key={t} x={x(t)} y={H - 10} textAnchor="middle" fontSize="10.5" fill="#536276" className="num">{istLabel(t)}</text>
+          <text key={t} x={x(t)} y={H - 10} textAnchor="middle" fontSize="10.5" fill="#8794a8" className="num">{istLabel(t)}</text>
         ))}
 
-        <line x1={PAD.l} x2={PAD.l + iw} y1={y0} y2={y0} stroke="#7dd3fc" strokeOpacity={0.55} strokeDasharray="5 4" />
-        <text x={PAD.l + 4} y={y0 - 5} fontSize="10.5" fill="#7dd3fc" fontWeight={600}>0 °C</text>
+        <line x1={PAD.l} x2={PAD.l + iw} y1={y0} y2={y0} stroke="#8be9ff" strokeOpacity={0.55} strokeDasharray="5 4" />
+        <text x={PAD.l + 4} y={y0 - 5} fontSize="10.5" fill="#8be9ff" fontWeight={600}>0 °C</text>
         <line x1={PAD.l} x2={PAD.l + iw} y1={y(8)} y2={y(8)} stroke="#fbbf24" strokeOpacity={0.4} strokeDasharray="2 4" />
 
-        {amb.length > 1 && <path d={ambLine} fill="none" stroke="#a78bfa" strokeWidth={1.6} strokeDasharray="5 4" strokeOpacity={0.85} />}
+        {amb.length > 1 && <path d={ambLine} fill="none" stroke="#c9b6ff" strokeWidth={1.6} strokeDasharray="5 4" strokeOpacity={0.85} />}
         <path d={area} fill="url(#ta)" />
         <path d={line} fill="none" stroke="url(#tg)" strokeWidth={2.4} strokeLinejoin="round" filter="url(#glow)" />
 
         <g>
-          <circle cx={x(minPt.t)} cy={y(minPt.v)} r={5} fill="#fb7185" stroke="#060a11" strokeWidth={2} />
-          <text x={x(minPt.t)} y={y(minPt.v) + 19} textAnchor="middle" fontSize="11" fontWeight={700} fill="#fda4af" className="num">
+          <circle cx={x(minPt.t)} cy={y(minPt.v)} r={5} fill="#ff7a8a" stroke="#0b1220" strokeWidth={2} />
+          <text x={x(minPt.t)} y={y(minPt.v) + 19} textAnchor="middle" fontSize="11" fontWeight={700} fill="#ffb3bd" className="num">
             {fmtC(minPt.v)}
           </text>
         </g>
@@ -137,22 +137,22 @@ export default function ThermalChart({ ship }: { ship: Shipment }) {
         {hp && (
           <g pointerEvents="none">
             <line x1={x(hp.t)} x2={x(hp.t)} y1={PAD.t} y2={PAD.t + ih} stroke="rgba(232,238,246,0.25)" />
-            <circle cx={x(hp.t)} cy={y(hp.v)} r={4} fill={hp.v <= 0 ? "#fb7185" : "#7dd3fc"} stroke="#060a11" strokeWidth={2} />
-            {hAmb && <circle cx={x(hp.t)} cy={y(hAmb.v)} r={3} fill="#a78bfa" />}
+            <circle cx={x(hp.t)} cy={y(hp.v)} r={4} fill={hp.v <= 0 ? "#ff7a8a" : "#8be9ff"} stroke="#0b1220" strokeWidth={2} />
+            {hAmb && <circle cx={x(hp.t)} cy={y(hAmb.v)} r={3} fill="#c9b6ff" />}
           </g>
         )}
       </svg>
       {hp && (
-        <div className="tip" style={{ left: x(hp.t), top: y(hp.v) }}>
+        <div className="chart-tip" style={{ left: x(hp.t), top: y(hp.v) }}>
           <div className="mono faint" style={{ fontSize: 11 }}>{hhmm(hp.ts)} IST</div>
           <div>Logger <b className="num" style={{ color: hp.v <= 0 ? "var(--danger)" : "var(--frost)" }}>{fmtC(hp.v)}</b></div>
-          {hAmb && <div>Outside air <b className="num" style={{ color: "#c4b5fd" }}>{fmtC(hAmb.v)}</b></div>}
+          {hAmb && <div>Outside air <b className="num" style={{ color: "#c9b6ff" }}>{fmtC(hAmb.v)}</b></div>}
         </div>
       )}
       <div className="chart-legend" style={{ paddingLeft: PAD.l, marginTop: 6 }}>
-        <span><i className="lg-line" /> Data logger inside the cold box</span>
+        <span><i className="lg-line" /> Inside the cold box</span>
         {hub && amb.length > 1 && <span><i className="lg-dash" /> Outside air at {hub.name} (Open-Meteo)</span>}
-        {win && <span><i className="lg-band" /> Continuous time at or below 0 °C</span>}
+        {win && <span><i className="lg-band" /> Time below 0 °C</span>}
       </div>
     </div>
   );

@@ -105,9 +105,44 @@ export interface Lot {
 export interface Totals {
   total_doses: number;
   total_value_inr: number;
-  value_protected_inr: number;
+  value_released_inr: number;
+  value_cleared_inr: number;
+  value_undecided_inr: number;
   value_destroyed_inr: number;
-  value_pending_inr: number;
+  doses_released: number;
+  doses_cleared: number;
+  doses_undecided: number;
+  doses_destroyed: number;
+}
+
+export interface ActivityEvent {
+  id: number;
+  at: string;
+  type: string;
+  label: string;
+  detail: string;
+}
+
+export interface Activity {
+  execution_arn: string;
+  status: string;
+  started_at: string;
+  region: string;
+  events: ActivityEvent[];
+}
+
+export interface BuilderLot {
+  vaccine_code: string;
+  doses: number;
+  vial_type?: string;
+}
+
+export interface BuilderInput {
+  route_id: string;
+  lots: BuilderLot[];
+  low_c?: number;
+  below_min?: number;
+  csv?: string;
 }
 
 export interface Shipment {

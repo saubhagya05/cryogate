@@ -142,13 +142,15 @@ def agent_probe(state: dict, gate=None) -> dict:
 
 
 def shipment_totals(lots: list[dict]) -> dict:
-    keep = {AWAITING_APPROVAL, RELEASED}
-    return {
-        "total_doses": sum(l["doses"] for l in lots),
-        "total_value_inr": sum(l["value_inr"] for l in lots),
-        "value_protected_inr": sum(l["value_inr"] for l in lots if l["status"] in keep),
-        "value_destroyed_inr": sum(l["value_inr"] for l in lots if l["status"] == DESTROY),
-        "value_pending_inr": sum(
-            l["value_inr"] for l in lots if l["status"] in (AWAITING_SHAKE, AWAITING_POOLED, HEAT_REVIEW)
-        ),
+    """Money and doses by what has actually been decided. Nothing counts as saved until a pharmacist releases it."""
+    buckets = {
+        "released": {RELEASED},
+        "cleared": {AWAITING_APPROVAL},  # safe by the rules, waiting for a human signature
+        "undecided": {AWAITING_SHAKE, AWAITING_POOLED, HEAT_REVIEW, BLOCKED},
+        "destroyed": {DESTROY},
     }
+    out = {"total_doses": sum(l["doses"] for l in lots), "total_value_inr": sum(l["value_inr"] for l in lots)}
+    for name, states in buckets.items():
+        out[f"value_{name}_inr"] = sum(l["value_inr"] for l in lots if l["status"] in states)
+        out[f"doses_{name}"] = sum(l["doses"] for l in lots if l["status"] in states)
+    return out

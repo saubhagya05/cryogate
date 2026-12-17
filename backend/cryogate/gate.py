@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .cedar.policies import POLICIES
 
-AGENT_ID = "StrandsInvestigatorAgent"
+AGENT_ID = "AIInvestigatorAgent"
 ENGINE_ID = "DeterministicEngine"
 _SCHEMA_PATH = Path(__file__).parent / "cedar" / "schema.json"
 

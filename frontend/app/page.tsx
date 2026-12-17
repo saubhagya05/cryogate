@@ -2,134 +2,224 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import type { Lot, Policy, Preset, Shipment, ShipmentSummary } from "@/lib/types";
-import { ago, fmtC, fmtINR, fmtNum, hhmm, dayMonth, minutesLabel } from "@/lib/format";
+import type { BuilderInput, Lot, Policy, Preset, Shipment, ShipmentSummary } from "@/lib/types";
+import { ago, dayMonth, fmtC, fmtINR, fmtNum, hhmm, minutesLabel, vaccineName } from "@/lib/format";
 import ThermalChart from "@/components/ThermalChart";
-import LotCard from "@/components/LotCard";
+import LotRow from "@/components/LotRow";
 import SafetyWall from "@/components/SafetyWall";
 import Investigator from "@/components/Investigator";
-import AwsProof from "@/components/AwsProof";
+import LiveAws from "@/components/LiveAws";
+import NewCheck from "@/components/NewCheck";
 import ShakeTestModal from "@/components/ShakeTestModal";
 import ApproveModal from "@/components/ApproveModal";
 import ReportButton from "@/components/ReportButton";
-import { Check, Clock, Pin, Plus, Rupee, Snowflake, Thermo, Truck } from "@/components/icons";
+import { ArrowLeft, Check, Hourglass, Plus, Snowflake, Thermo, Vial } from "@/components/icons";
 
-const VACCINE_SHORT: Record<string, string> = {
-  OPV: "OPV", IPV: "IPV", PENTAVALENT: "Penta", HEPB: "Hep B", DPT: "DPT", TT: "TT", BCG: "BCG", MEASLES_MR: "MR", PCV: "PCV",
+/* ---------- background ---------- */
+function Background() {
+  const [motion, setMotion] = useState(false);
+  useEffect(() => setMotion(!window.matchMedia("(prefers-reduced-motion: reduce)").matches), []);
+  return (
+    <div className="bg" aria-hidden="true">
+      {motion
+        ? <video src="/sleet.mp4" poster="/sleet.jpg" autoPlay muted loop playsInline preload="auto" />
+        : <img src="/sleet.jpg" alt="" />}
+    </div>
+  );
+}
+
+/* ---------- sidebar ---------- */
+const STATE: Record<string, { label: string; color: string }> = {
+  COMPLETE: { label: "Done", color: "var(--ice)" },
+  PROCESSING: { label: "Checking…", color: "var(--text-2)" },
+  AWAITING_ACTIONS: { label: "Needs you", color: "var(--warn)" },
 };
 
-function Rail({ presets, history, loaded, active, creating, onCreate, onOpen }: {
-  presets: Preset[]; history: ShipmentSummary[]; loaded: boolean; active: string | null; creating: string | null;
-  onCreate: (id: string) => void; onOpen: (id: string) => void;
+function Sidebar({ history, loaded, active, online, onNew, onOpen }: {
+  history: ShipmentSummary[]; loaded: boolean; active: string | null; online: boolean | null;
+  onNew: () => void; onOpen: (id: string) => void;
 }) {
   return (
-    <aside className="rail">
-      <div className="brand">
-        <div className="brand-mark"><Snowflake size={18} style={{ color: "var(--frost)" }} /></div>
-        <div>
+    <aside className="card side">
+      <button className="brand" onClick={onNew} aria-label="CryoGate home">
+        <span className="brand-mark"><Snowflake size={20} /></span>
+        <span>
           <div className="brand-name">CryoGate</div>
-          <div className="brand-sub">Winter cold-chain freeze triage</div>
+          <div className="brand-sub">Vaccine freeze check</div>
+        </span>
+      </button>
+
+      <button className="btn primary block" onClick={onNew}><Plus size={17} /> New check</button>
+
+      <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}>
+        <div className="side-h">Your checks</div>
+        <div className="side-list">
+          {history.slice(0, 30).map((h) => {
+            const st = STATE[h.status] ?? STATE.AWAITING_ACTIONS;
+            return (
+              <button key={h.shipment_id} className={`hist ${h.shipment_id === active ? "active" : ""}`} onClick={() => onOpen(h.shipment_id)}>
+                <i className="dot" style={{ color: st.color }} />
+                <span className="t">{h.title}</span>
+                <span className="s"><span style={{ color: st.color }}>{st.label}</span> · {ago(h.created_at)}</span>
+              </button>
+            );
+          })}
+          {!history.length && (loaded
+            ? <div className="faint" style={{ fontSize: 13, padding: "4px 10px" }}>Nothing yet. Start with an example.</div>
+            : <div className="skeleton" style={{ height: 120 }} />)}
         </div>
       </div>
 
-      <div>
-        <div className="rail-h">Run a shipment</div>
-        <div className="rail-list">
-          {presets.map((p) => (
-            <button key={p.preset_id} className="preset" disabled={!!creating} onClick={() => onCreate(p.preset_id)}>
-              <div className="preset-title">
-                <span>{p.title}</span>
-                {creating === p.preset_id ? <span className="spinner" style={{ color: "var(--frost)" }} /> : <Plus size={15} style={{ color: "var(--frost)" }} />}
-              </div>
-              <div className="preset-route">{p.route.map((r) => r.name.split(" (")[0].replace(/ (Regional|District) Vaccine Store| District Hospital| Hill PHC/, "")).join(" → ")}</div>
-              <div className="preset-lots">
-                {p.lots.map((l) => <span key={l.lot_id} className="chip sm">{VACCINE_SHORT[l.vaccine_code] ?? l.vaccine_code} · {fmtNum(l.doses)}</span>)}
-              </div>
-            </button>
-          ))}
-          {!presets.length && <div className="skeleton" style={{ height: 96 }} />}
+      <div className="side-foot">
+        <div className="row">
+          <i className={`dot ${online ? "live" : ""}`} style={{ color: online === false ? "var(--danger)" : online ? "var(--safe)" : "var(--faint)" }} />
+          {online === false ? "Can't reach AWS" : online ? "Connected to AWS · Mumbai" : "Connecting…"}
         </div>
-      </div>
-
-      <div>
-        <div className="rail-h">Recent shipments</div>
-        <div className="rail-list" style={{ gap: 2 }}>
-          {history.slice(0, 12).map((h) => (
-            <button key={h.shipment_id} className={`hist ${h.shipment_id === active ? "active" : ""}`} onClick={() => onOpen(h.shipment_id)}>
-              <span className="hist-id">{h.shipment_id}</span>
-              <span className={`chip sm ${h.status === "COMPLETE" ? "tone-safe" : h.status === "PROCESSING" ? "tone-frost" : "tone-warn"}`}>
-                {h.status === "COMPLETE" ? "Done" : h.status === "PROCESSING" ? "Running" : "Action"}
-              </span>
-              <span className="hist-sub"><span>{h.title}</span><span>· {ago(h.created_at)}</span></span>
-            </button>
-          ))}
-          {!history.length && (loaded ? <div className="faint" style={{ fontSize: 12 }}>No shipments yet.</div> : <div className="skeleton" style={{ height: 120 }} />)}
-        </div>
-      </div>
-
-      <div className="faint" style={{ fontSize: 11, marginTop: "auto", lineHeight: 1.6 }}>
-        Demo traces are modelled; weather is real (Open-Meteo archive). Decisions follow WHO guidance on freeze damage and the Shake Test.
+        <div>Example temperature logs are modelled; the weather is real.</div>
       </div>
     </aside>
   );
 }
 
-function Pipeline({ ship }: { ship: Shipment | null }) {
-  const steps = [
-    { label: "Logger CSV stored in S3", done: !!ship },
-    { label: "Physics + Cedar on Lambda", done: !!ship?.thermal },
-    { label: "Per-lot Step Functions Map", done: !!ship?.lots?.length },
-    { label: "Weather + investigator", done: !!ship?.investigator },
-  ];
-  const first = steps.findIndex((s) => !s.done);
+/* ---------- shipment page ---------- */
+const ORDER = ["AWAITING_SHAKE_TEST", "AWAITING_POOLED_SHAKE_TEST", "AWAITING_PHARMACIST_APPROVAL", "QUARANTINE_HEAT_REVIEW", "RELEASE_BLOCKED", "DESTROY", "RELEASED"];
+const names = (lots: Lot[]) => {
+  const n = lots.map((l) => vaccineName(l.vaccine_code));
+  return n.length <= 1 ? n.join("") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
+};
+
+function NextStep({ ship, onShake, onApprove, onChange }: {
+  ship: Shipment; onShake: (l: Lot) => void; onApprove: (l: Lot) => void; onChange: () => void;
+}) {
+  const lots = ship.lots ?? [];
+  const shake = lots.filter((l) => l.status === "AWAITING_SHAKE_TEST" || l.status === "AWAITING_POOLED_SHAKE_TEST");
+  const sign = lots.filter((l) => l.status === "AWAITING_PHARMACIST_APPROVAL");
+  const tot = ship.totals;
+
+  if (!lots.length) {
+    return (
+      <div className="card next busy">
+        <span className="ic"><span className="spinner" /></span>
+        <div className="tx"><b>Checking the temperature log…</b><span>This takes about 10 seconds.</span></div>
+      </div>
+    );
+  }
+  if (shake.length) {
+    const first = shake[0];
+    const ready = first.waiting_for === "shake";
+    return (
+      <div className="card next warn">
+        <span className="ic"><Vial size={24} /></span>
+        <div className="tx">
+          <b>{names(shake)} might be frozen. Do a Shake Test before anyone uses {shake.length > 1 ? "them" : "it"}.</b>
+          <span>A frozen vaccine looks normal, but it settles faster when shaken. Take one photo of two vials and CryoGate reads it.</span>
+        </div>
+        <button className="btn warn lg" disabled={!ready} onClick={() => onShake(first)}>
+          {ready ? <><Vial size={17} /> Do the Shake Test</> : <><span className="spinner" /> One moment…</>}
+        </button>
+      </div>
+    );
+  }
+  if (sign.length) {
+    const first = sign[0];
+    const ready = first.waiting_for === "approval";
+    return (
+      <div className="card next info">
+        <span className="ic"><Check size={24} /></span>
+        <div className="tx">
+          <b>{names(sign)} {sign.length > 1 ? "are" : "is"} safe to use. A pharmacist needs to sign off.</b>
+          <span>CryoGate never releases a vaccine by itself. {sign.length > 1 ? `${sign.length} sign-offs left.` : "One sign-off left."}</span>
+        </div>
+        <button className="btn safe lg" disabled={!ready} onClick={() => onApprove(first)}>
+          {ready ? <><Check size={17} /> Sign off {vaccineName(first.vaccine_code)}</> : <><span className="spinner" /> One moment…</>}
+        </button>
+      </div>
+    );
+  }
+  if (ship.status !== "COMPLETE") {
+    return (
+      <div className="card next busy">
+        <span className="ic"><span className="spinner" /></span>
+        <div className="tx"><b>Saving the decision…</b><span>The workflow on AWS is finishing this step.</span></div>
+      </div>
+    );
+  }
   return (
-    <div className="pipeline">
-      {steps.map((s, i) => (
-        <span key={s.label} className={`pipe ${s.done ? "done" : i === first ? "run" : ""}`}>
-          {s.done ? <Check size={13} /> : i === first ? <span className="spinner" /> : <Clock size={13} />}{s.label}
+    <div className="card next done">
+      <span className="ic"><Check size={24} /></span>
+      <div className="tx">
+        <b>Every vaccine has a decision.</b>
+        <span>
+          {fmtNum(tot?.doses_released ?? 0)} doses released
+          {tot?.doses_destroyed ? `, ${fmtNum(tot.doses_destroyed)} destroyed and reordered` : ""}. Keep the report for your records.
         </span>
+      </div>
+      <ReportButton ship={ship} onMade={onChange} primary />
+    </div>
+  );
+}
+
+function Money({ ship }: { ship: Shipment }) {
+  const t = ship.totals;
+  const tiles = [
+    { k: "Released", c: "var(--safe)", v: t?.value_released_inr, d: t?.doses_released, s: "signed off by a pharmacist" },
+    { k: "Safe, waiting for sign-off", c: "var(--ice)", v: t?.value_cleared_inr, d: t?.doses_cleared, s: "not counted until signed" },
+    { k: "Waiting for a test", c: "var(--warn)", v: t?.value_undecided_inr, d: t?.doses_undecided, s: "decided by the Shake Test" },
+    { k: "Destroyed", c: "var(--danger)", v: t?.value_destroyed_inr, d: t?.doses_destroyed, s: "replacement ordered" },
+  ];
+  return (
+    <div className="money">
+      {tiles.map((x) => (
+        <div key={x.k} className={`card tile ${!x.v ? "zero" : ""}`}>
+          <div className="k"><i className="dot" style={{ color: x.c }} />{x.k}</div>
+          <div className="v num" style={x.v ? { color: x.c } : undefined}>{fmtINR(x.v ?? 0)}</div>
+          <div className="s">{fmtNum(x.d ?? 0)} doses · {x.s}</div>
+        </div>
       ))}
     </div>
   );
 }
 
-function Hero({ presets, creating, onCreate }: { presets: Preset[]; creating: string | null; onCreate: (id: string) => void }) {
+function WhatHappened({ ship }: { ship: Shipment }) {
+  const t = ship.thermal;
+  const win = t?.longest_subzero;
+  const matched = ship.investigator?.correlation?.matched;
   return (
-    <div className="empty">
-      <div>
-        <span className="chip tone-frost"><Snowflake size={13} /> Winter cold chain · India</span>
-        <h1>A frozen vaccine looks exactly like a good one.</h1>
-        <p>
-          On cold hill routes, cold boxes slip below 0 °C overnight. Some vaccines shrug it off; others lose their potency
-          without any visible change. CryoGate reads the data logger, decides lot by lot with physics and policy, has a camera
-          read the WHO Shake Test, and leaves the final release to a pharmacist. No AI can release a vial.
-        </p>
-        <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 26, flexWrap: "wrap" }}>
-          {presets.map((p, i) => (
-            <button key={p.preset_id} className={`btn ${i === presets.length - 1 ? "primary" : ""}`} disabled={!!creating} onClick={() => onCreate(p.preset_id)}>
-              {creating === p.preset_id ? <span className="spinner" /> : <Truck size={15} />} Run {p.title.split(" ")[0]}
-            </button>
-          ))}
-        </div>
-        <div className="triage">
-          <div className="tri">
-            <span className="chip sm tone-safe"><i className="dot" /> Release</span>
-            <b>Freeze-tolerant</b>
-            <span>OPV, BCG, MR shrug off the cold. A pharmacist signs off and they go out.</span>
-          </div>
-          <div className="tri">
-            <span className="chip sm tone-warn"><i className="dot" /> Shake Test</span>
-            <b>Aluminium-adsorbed</b>
-            <span>Penta, DPT, Hep B, TT may be damaged. A phone photo of the WHO Shake Test decides.</span>
-          </div>
-          <div className="tri">
-            <span className="chip sm tone-danger"><i className="dot" /> Destroy &amp; reorder</span>
-            <b>Not adsorbed</b>
-            <span>IPV damage is invisible. The lot is quarantined and a replacement ordered.</span>
-          </div>
-        </div>
+    <section className="card">
+      <div className="card-h">
+        <div className="card-t"><span className="ico"><Thermo size={16} /></span>The night, from the box&apos;s thermometer</div>
+        {t && <span className="card-sub">{t.readings} readings, every {t.interval_min} min</span>}
       </div>
-    </div>
+      <div className="card-pad stack" style={{ gap: 14 }}>
+        {t ? (
+          <p className="story">
+            {win
+              ? <>Between <b>{hhmm(win.start)}</b> and <b>{hhmm(win.end)}</b> the box was below 0 °C, dropping to <b className="c-danger">{fmtC(win.extreme_c)}</b>.</>
+              : <>The box never dropped below 0 °C. Its lowest point was <b>{fmtC(t.min_c)}</b>.</>}
+            {matched && <> Outside, at <b>{matched.name}</b>, the air was <b className="c-ice">{fmtC(matched.ambient_min_c)}</b> that night.</>}
+          </p>
+        ) : <div className="skeleton" style={{ height: 22 }} />}
+        <div className="stats">
+          <div className="fact"><div className="k">Coldest inside the box</div><div className="v num" style={{ color: t && t.min_c <= 0 ? "var(--danger)" : undefined }}>{fmtC(t?.min_c)}</div></div>
+          <div className="fact"><div className="k">Time below 0 °C</div><div className="v num">{t ? minutesLabel(t.subzero_minutes) : "—"}</div></div>
+          <div className="fact"><div className="k">Outside air (real weather)</div><div className="v num c-ice">{matched ? fmtC(matched.ambient_min_c) : "—"}</div></div>
+        </div>
+        <ThermalChart ship={ship} />
+      </div>
+    </section>
+  );
+}
+
+function Progress() {
+  const steps = ["Storing the temperature log", "Checking each vaccine against its freeze limit", "Looking up that night's weather", "Writing the summary"];
+  return (
+    <section className="card progress">
+      {steps.map((s, i) => (
+        <div key={s} className={`prog-step ${i === 0 ? "done" : i === 1 ? "run" : ""}`}>
+          <span className="b">{i === 0 ? <Check size={14} /> : i === 1 ? <span className="spinner" /> : <Hourglass size={13} />}</span>{s}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -137,114 +227,65 @@ function ShipmentView({ ship, policies, onShake, onApprove, onChange }: {
   ship: Shipment; policies: Policy[]; onShake: (l: Lot) => void; onApprove: (l: Lot) => void; onChange: () => void;
 }) {
   const t = ship.thermal;
-  const tot = ship.totals;
-  const matched = ship.investigator?.correlation?.matched?.name;
   const route = ship.manifest?.route ?? [];
-  const win = t?.longest_subzero;
-  const order = ["AWAITING_SHAKE_TEST", "AWAITING_POOLED_SHAKE_TEST", "AWAITING_PHARMACIST_APPROVAL", "QUARANTINE_HEAT_REVIEW", "RELEASE_BLOCKED", "DESTROY", "RELEASED"];
-  const lots = [...(ship.lots ?? [])].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
-  const open = lots.filter((l) => l.status.startsWith("AWAITING")).length;
+  const matched = ship.investigator?.correlation?.matched?.name;
+  const lots = [...(ship.lots ?? [])].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
+  const total = ship.manifest?.lots?.reduce((a, l) => a + l.doses, 0) ?? 0;
 
   return (
     <>
       <header className="ship-head">
         <div style={{ minWidth: 0 }}>
-          <div className="ship-meta">
-            <span className="mono">{ship.shipment_id}</span>
-            {ship.manifest?.shipment_ref && <><span className="sep">/</span><span>Ref {ship.manifest.shipment_ref}</span></>}
-            {ship.manifest?.logger_id && <><span className="sep">/</span><span>Logger {ship.manifest.logger_id}</span></>}
-            {t && <><span className="sep">/</span><span>{dayMonth(t.start)} {hhmm(t.start)} → {dayMonth(t.end)} {hhmm(t.end)} IST</span></>}
+          <h1>{ship.title}</h1>
+          <div className="ship-route">
+            {route.map((r, i) => (
+              <span key={r.name} style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                {i > 0 && <span className="arrow">→</span>}
+                <span className={r.name === matched ? "hot" : ""}>{r.name.split(" (")[0]}</span>
+              </span>
+            ))}
           </div>
-          <h1 className="ship-title">{ship.title}</h1>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {ship.status === "COMPLETE"
-              ? <span className="chip tone-safe"><Check size={13} /> All lots decided</span>
-              : ship.status === "PROCESSING" ? <span className="chip tone-frost pulse"><i className="dot" /> Analysing</span>
-                : <span className="chip tone-warn pulse"><i className="dot" /> {open} lot{open === 1 ? "" : "s"} need{open === 1 ? "s" : ""} a human</span>}
-            {ship.manifest?.modelled && <span className="chip">Modelled logger trace · real weather</span>}
+          <div className="faint" style={{ fontSize: 13.5, marginTop: 6, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            {t && <span>{dayMonth(t.start)}–{dayMonth(t.end)} {t.end.slice(0, 4)}</span>}
+            <span>{fmtNum(total)} doses · {ship.manifest?.lots?.length ?? 0} vaccines</span>
+            {ship.manifest?.modelled && <span className="chip sm">Modelled temperature log · real weather</span>}
           </div>
-          <div style={{ marginTop: 12 }}><ReportButton ship={ship} onMade={onChange} /></div>
         </div>
-        <div className="route" aria-label="Route">
-          {route.map((r, i) => (
-            <div key={r.name} style={{ display: "flex", alignItems: "center" }}>
-              {i > 0 && <span className="route-link" />}
-              <div className={`route-stop ${r.name === matched ? "hot" : ""}`}>
-                <span className="n">{r.name === matched && <Pin size={12} style={{ color: "var(--frost)", marginRight: 4, verticalAlign: -1 }} />}{r.name.split(" (")[0]}</span>
-                <span className="e">{r.role} · {fmtNum(r.elevation_m ?? 0)} m</span>
-              </div>
-            </div>
-          ))}
-        </div>
+        {ship.status !== "COMPLETE" && t && <ReportButton ship={ship} onMade={onChange} />}
       </header>
 
-      {ship.status === "PROCESSING" && <Pipeline ship={ship} />}
+      <NextStep ship={ship} onShake={onShake} onApprove={onApprove} onChange={onChange} />
 
-      <div className="kpis">
-        <div className={`card kpi ${t && t.min_c <= 0 ? "accent-danger" : ""}`}>
-          <div className="k"><Thermo size={13} /> Lowest in the box</div>
-          <div className="v">{fmtC(t?.min_c)}</div>
-          <div className="s">MKT {fmtC(t?.mkt_c, 2)}</div>
-        </div>
-        <div className="card kpi accent-frost">
-          <div className="k"><Snowflake size={13} /> Below 0 °C</div>
-          <div className="v">{t ? minutesLabel(t.subzero_minutes) : "—"}</div>
-          <div className="s">{win ? `${hhmm(win.start)}–${hhmm(win.end)} continuous` : "no freeze window"}</div>
-        </div>
-        <div className="card kpi">
-          <div className="k"><Truck size={13} /> Doses in the box</div>
-          <div className="v">{fmtNum(tot?.total_doses)}</div>
-          <div className="s">{ship.lots?.length ?? 0} lots · {fmtINR(tot?.total_value_inr)}</div>
-        </div>
-        <div className="card kpi accent-safe">
-          <div className="k"><Rupee size={13} /> Saved from the bin</div>
-          <div className="v">{fmtINR(tot?.value_protected_inr)}</div>
-          <div className="s">safe to use, pharmacist confirms</div>
-        </div>
-        <div className="card kpi accent-danger">
-          <div className="k"><Rupee size={13} /> Destroyed</div>
-          <div className="v">{fmtINR(tot?.value_destroyed_inr)}</div>
-          <div className="s">replacement ordered</div>
-        </div>
-        <div className="card kpi accent-warn">
-          <div className="k"><Clock size={13} /> Awaiting a test</div>
-          <div className="v">{fmtINR(tot?.value_pending_inr)}</div>
-          <div className="s">decided by the Shake Test</div>
-        </div>
-      </div>
-
-      <div className="grid-2">
-        <section className="card">
-          <div className="card-h">
-            <div className="card-t"><span className="ico"><Thermo size={16} /></span>What the cold box went through</div>
-            {t && <span className="muted" style={{ fontSize: 12 }}>{t.readings} readings · every {t.interval_min} min</span>}
+      {!lots.length ? (
+        <><Progress /><LiveAws ship={ship} /></>
+      ) : (
+        <>
+          <Money ship={ship} />
+          <div className="section-h"><h2>Vaccines in this box</h2><span className="faint" style={{ fontSize: 13 }}>Most urgent first</span></div>
+          <div className="lots">
+            {lots.map((l) => <LotRow key={l.lot_id} lot={l} onShake={onShake} onApprove={onApprove} />)}
           </div>
-          <ThermalChart ship={ship} />
-        </section>
-        <SafetyWall ship={ship} policies={policies} />
-      </div>
-
-      <div>
-        <div className="eyebrow" style={{ margin: "6px 2px 10px" }}>Lot-by-lot decision</div>
-        <div className="lots">
-          {lots.map((l) => <LotCard key={l.lot_id} lot={l} onShake={onShake} onApprove={onApprove} />)}
-          {!lots.length && [0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 280 }} />)}
-        </div>
-      </div>
-
-      <div className="grid-2 even">
-        <Investigator ship={ship} />
-        <AwsProof ship={ship} />
-      </div>
+          <div className="grid-2">
+            <WhatHappened ship={ship} />
+            <div className="stack">
+              <Investigator ship={ship} />
+              <SafetyWall ship={ship} policies={policies} />
+            </div>
+          </div>
+          <LiveAws ship={ship} />
+        </>
+      )}
     </>
   );
 }
 
+/* ---------- page ---------- */
 export default function Page() {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [history, setHistory] = useState<ShipmentSummary[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [online, setOnline] = useState<boolean | null>(null);
   const [sid, setSid] = useState<string | null>(null);
   const [ship, setShip] = useState<Shipment | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
@@ -261,6 +302,7 @@ export default function Page() {
     const q = new URLSearchParams(window.location.search).get("s");
     if (q) setSid(q);
     setReady(true);
+    api.health().then(() => setOnline(true)).catch(() => setOnline(false));
     api.presets().then(setPresets).catch((e) => setErr(`Cannot reach the CryoGate API: ${e.message}`));
     api.policies().then(setPolicies).catch(() => {});
     loadHistory();
@@ -269,9 +311,11 @@ export default function Page() {
   const select = useCallback((id: string | null) => {
     setSid(id);
     setShip(null);
+    setErr(null);
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("s", id); else url.searchParams.delete("s");
     window.history.replaceState(null, "", url);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -290,16 +334,19 @@ export default function Page() {
     if (!sid) return;
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
+    let last = "";
     const tick = async () => {
       await refresh();
       if (stop) return;
       const s = shipRef.current;
       const settling = !s || s.status !== "COMPLETE" || s.lots.some((l) => l.status.startsWith("AWAITING") && !l.waiting_for);
+      const now = s?.status ?? "";
+      if (now !== last) { last = now; loadHistory(); }
       timer = setTimeout(tick, settling ? 2500 : 15000);
     };
     tick();
     return () => { stop = true; clearTimeout(timer); };
-  }, [sid, refresh]);
+  }, [sid, refresh, loadHistory]);
 
   // Start a Shake Test container as soon as a lot is waiting for one, so the reading skips the cold start.
   const warmed = useRef<string | null>(null);
@@ -310,10 +357,10 @@ export default function Page() {
     }
   }, [ship]);
 
-  const create = async (presetId: string) => {
-    setCreating(presetId); setErr(null);
+  const start = async (key: string, fn: () => Promise<{ shipment_id: string }>) => {
+    setCreating(key); setErr(null);
     try {
-      const r = await api.createFromPreset(presetId);
+      const r = await fn();
       select(r.shipment_id);
       loadHistory();
     } catch (e) {
@@ -322,34 +369,52 @@ export default function Page() {
       setCreating(null);
     }
   };
-
+  const createPreset = (id: string) => start(id, () => api.createFromPreset(id));
+  const createBuilt = (b: BuilderInput) => start("builder", () => api.createFromBuilder(b));
   const afterAction = () => { refresh(); loadHistory(); };
 
   return (
-    <div className="shell">
-      <Rail presets={presets} history={history} loaded={historyLoaded} active={sid} creating={creating} onCreate={create} onOpen={select} />
-      <main className="main">
-        <div className="main-inner">
+    <>
+      <Background />
+      <div className="shell">
+        <Sidebar history={history} loaded={historyLoaded} active={sid} online={online} onNew={() => select(null)} onOpen={select} />
+        <main className="main">
+          <div className="card topbar">
+            <div className="crumbs">
+              {sid ? (
+                <>
+                  <button className="linkish" onClick={() => select(null)} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><ArrowLeft size={15} /> New check</button>
+                  <span className="faint">/</span>
+                  <b>{ship?.title ?? "Loading…"}</b>
+                </>
+              ) : <b>Start a freeze check</b>}
+            </div>
+            <span className={`pill ${online ? "ok" : ""}`}>
+              <i className={`dot ${online ? "live" : ""}`} style={{ color: online === false ? "var(--danger)" : undefined }} />
+              {online === false ? "Offline" : "Live on AWS"}
+            </span>
+          </div>
+
           {err && <div className="alert danger">{err}</div>}
           {!ready ? null : !sid ? (
-            <Hero presets={presets} creating={creating} onCreate={create} />
+            <NewCheck presets={presets} creating={creating} onPreset={createPreset} onBuild={createBuilt} />
           ) : ship ? (
             <ShipmentView ship={ship} policies={policies} onShake={setShakeLot} onApprove={setApproveLot} onChange={refresh} />
           ) : (
             <>
               <div className="skeleton" style={{ height: 90 }} />
-              <Pipeline ship={null} />
+              <div className="skeleton" style={{ height: 84 }} />
               <div className="skeleton" style={{ height: 320 }} />
             </>
           )}
-        </div>
-      </main>
+        </main>
+      </div>
       {shakeLot && sid && (
         <ShakeTestModal sid={sid} lot={shakeLot} onClose={() => { setShakeLot(null); refresh(); }} onDone={afterAction} />
       )}
       {approveLot && sid && (
         <ApproveModal sid={sid} lot={approveLot} onClose={() => { setApproveLot(null); refresh(); }} onDone={afterAction} />
       )}
-    </div>
+    </>
   );
 }

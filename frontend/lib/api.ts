@@ -1,4 +1,4 @@
-import type { Lot, Policy, Preset, Report, ShakeReading, Shipment, ShipmentSummary } from "./types";
+import type { Activity, BuilderInput, Lot, Policy, Preset, Report, ShakeReading, Shipment, ShipmentSummary } from "./types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
@@ -38,6 +38,9 @@ export const api = {
   warm: () => call<{ warming: boolean }>("POST", "/warm").catch(() => null),
   shipments: () => call<ShipmentSummary[]>("GET", "/shipments"),
   shipment: (id: string) => call<Shipment>("GET", `/shipments/${encodeURIComponent(id)}`),
+  activity: (id: string) => call<Activity>("GET", `/shipments/${encodeURIComponent(id)}/activity`),
+  createFromBuilder: (builder: BuilderInput) =>
+    call<{ shipment_id: string; execution_arn: string }>("POST", "/shipments", { builder }),
   createFromPreset: (preset_id: string) =>
     call<{ shipment_id: string; execution_arn: string }>("POST", "/shipments", { preset_id }),
   shakeTestPhoto: (sid: string, lot: string, image_b64: string) =>

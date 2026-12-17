@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { Lot, ShakeReading } from "@/lib/types";
-import { STATUS } from "@/lib/format";
+import { PLAIN, vaccineName } from "@/lib/format";
 import { Camera, Check, ImageIco, Upload, Vial, X } from "./icons";
 
 type Tab = "camera" | "upload" | "sample";
@@ -29,8 +29,8 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 }
 
 const VERDICT_TEXT: Record<string, string> = {
-  PASS: "The suspect vial settled more slowly than the frozen control: the adjuvant was not damaged.",
-  FAIL: "The suspect vial settled like the frozen control: freeze damage. The lot must be destroyed.",
+  PASS: "The vial from the box settled more slowly than the frozen one, so it was not damaged by freezing.",
+  FAIL: "The vial from the box settled as fast as the frozen one: it was damaged by freezing and must be destroyed.",
   INCONCLUSIVE_LOW_CONTRAST: "Not enough contrast between liquid and background. Use a dark backdrop and even light.",
   INCONCLUSIVE_CONTROL_NOT_SETTLED: "The frozen control has not settled yet. Wait a few more minutes, then retake.",
   INCONCLUSIVE_BAD_IMAGE: "The photo could not be read. Retake it with both vials inside the guides.",
@@ -147,8 +147,8 @@ export default function ShakeTestModal({ sid, lot, onClose, onDone }: {
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="shake-t">
         <div className="modal-h">
           <div>
-            <div className="eyebrow">{pooled ? "Pooled WHO Shake Test" : "WHO Shake Test · read by computer vision"}</div>
-            <div className="modal-t" id="shake-t">{lot.vaccine.display_name} <span className="mono muted" style={{ fontSize: 13 }}>{lot.lot_id}</span></div>
+            <div className="eyebrow">{pooled ? "Pooled Shake Test" : "Shake Test · the computer reads your photo"}</div>
+            <div className="modal-t" id="shake-t">{vaccineName(lot.vaccine_code)} <span className="faint" style={{ fontSize: 14, fontWeight: 500 }}>{lot.doses} doses</span></div>
           </div>
           <button className="x" onClick={onClose} disabled={busy} aria-label="Close"><X size={18} /></button>
         </div>
@@ -157,10 +157,10 @@ export default function ShakeTestModal({ sid, lot, onClose, onDone }: {
           {!result && !pooled && (
             <>
               <div className="steps">
-                <div className="step"><b>1 · CONTROL</b>Freeze one vial of the same lot overnight, then thaw it.</div>
-                <div className="step"><b>2 · SHAKE</b>Shake the control and the suspect vial together for 10–15 s.</div>
-                <div className="step"><b>3 · WAIT</b>Stand both upright against a dark background and let them settle.</div>
-                <div className="step"><b>4 · PHOTO</b>Control on the left, suspect on the right, inside the guides.</div>
+                <div className="step"><b>1 · FREEZE ONE</b>Freeze one vial of the same batch on purpose, then let it thaw.</div>
+                <div className="step"><b>2 · SHAKE</b>Shake it and a vial from the box together for 10–15 seconds.</div>
+                <div className="step"><b>3 · WAIT</b>Stand both on something dark. Wait about 10 minutes.</div>
+                <div className="step"><b>4 · PHOTO</b>Frozen vial on the left, the box&apos;s vial on the right.</div>
               </div>
 
               <div className="tabs" role="tablist">
@@ -193,11 +193,11 @@ export default function ShakeTestModal({ sid, lot, onClose, onDone }: {
                 <div className="samples">
                   <button className="sample" onClick={() => pickImage("/samples/shake-pass.jpg")}>
                     <img src="/samples/shake-pass.jpg" alt="Sample photo: suspect vial still cloudy" />
-                    <div>Suspect still cloudy <span className="muted" style={{ fontWeight: 500 }}>· expected PASS</span></div>
+                    <div>Box vial still cloudy <span className="muted" style={{ fontWeight: 500 }}>· should pass</span></div>
                   </button>
                   <button className="sample" onClick={() => pickImage("/samples/shake-fail.jpg")}>
                     <img src="/samples/shake-fail.jpg" alt="Sample photo: both vials settled" />
-                    <div>Both settled fast <span className="muted" style={{ fontWeight: 500 }}>· expected FAIL</span></div>
+                    <div>Both settled fast <span className="muted" style={{ fontWeight: 500 }}>· should fail</span></div>
                   </button>
                 </div>
               )}
@@ -234,19 +234,18 @@ export default function ShakeTestModal({ sid, lot, onClose, onDone }: {
                 </div>
                 {reading && reading.settling_ratio != null && (
                   <div className="metrics">
-                    <div className="fact"><div className="k">Control clear band</div><div className="v">{Math.round(Number(reading.control_clear_fraction ?? 0) * 100)}%</div></div>
-                    <div className="fact"><div className="k">Suspect clear band</div><div className="v">{Math.round(Number(reading.test_clear_fraction ?? 0) * 100)}%</div></div>
+                    <div className="fact"><div className="k">Frozen vial: clear at top</div><div className="v">{Math.round(Number(reading.control_clear_fraction ?? 0) * 100)}%</div></div>
+                    <div className="fact"><div className="k">Box vial: clear at top</div><div className="v">{Math.round(Number(reading.test_clear_fraction ?? 0) * 100)}%</div></div>
                     <div className="fact"><div className="k">Settling ratio</div><div className="v">{Number(reading.settling_ratio).toFixed(2)} <span className="faint" style={{ fontSize: 11 }}>≤ 0.55</span></div></div>
                     <div className="fact"><div className="k">Turbidity kept</div><div className="v">{Number(reading.turbidity_retention ?? 0).toFixed(2)}× <span className="faint" style={{ fontSize: 11 }}>≥ 1.25</span></div></div>
                   </div>
                 )}
                 {result.applied ? (
                   <div className="alert info">
-                    Step Functions resumed. Lot is now <b>{STATUS[result.lot.status]?.label ?? result.lot.status}</b>
-                    {result.lot.status === "AWAITING_PHARMACIST_APPROVAL" ? ": a pharmacist must still sign off." : "."}
+                    Saved, and the workflow on AWS carried on. {vaccineName(result.lot.vaccine_code)} is now: <b>{PLAIN[result.lot.status]?.title ?? result.lot.status}</b>.
                   </div>
                 ) : (
-                  <div className="alert warn">The workflow stays paused: an unclear photo never changes a verdict.</div>
+                  <div className="alert warn">Nothing was changed: an unclear photo never decides anything. Retake it.</div>
                 )}
               </div>
             </div>
@@ -266,7 +265,7 @@ export default function ShakeTestModal({ sid, lot, onClose, onDone }: {
               {preview && <button className="btn ghost" onClick={retake} disabled={busy}>Retake</button>}
               {tab === "camera" && !preview && !camErr && <button className="btn" onClick={capture}><Camera size={15} /> Capture</button>}
               <button className="btn primary" disabled={!b64 || busy} onClick={submit}>
-                {busy ? <><span className="spinner" /> Reading vials on Lambda…</> : <><Vial size={15} /> Analyse photo</>}
+                {busy ? <><span className="spinner" /> Reading the photo…</> : <><Vial size={15} /> Read this photo</>}
               </button>
             </>
           )}

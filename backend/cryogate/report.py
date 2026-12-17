@@ -105,8 +105,9 @@ def build_pdf(ship: dict, logger_sha256: str, generated_at: float | None = None)
         ["Mean kinetic temperature", f"{_c(th.get('mkt_c'))} (USP <1079>, dH/R = 10,000 K)"],
         ["Longest freeze window", f"{win.get('start', '-')[11:16]} to {win.get('end', '-')[11:16]}, "
                                   f"{win.get('minutes', 0):.0f} min, down to {_c(win.get('extreme_c'))}" if win else "None"],
-        ["Value", f"{_inr(tot.get('total_value_inr'))} total · {_inr(tot.get('value_protected_inr'))} protected · "
-                  f"{_inr(tot.get('value_destroyed_inr'))} destroyed · {_inr(tot.get('value_pending_inr'))} pending"],
+        ["Value", f"{_inr(tot.get('total_value_inr'))} total · {_inr(tot.get('value_released_inr'))} released · "
+                  f"{_inr(tot.get('value_cleared_inr'))} cleared, awaiting sign-off · "
+                  f"{_inr(tot.get('value_undecided_inr'))} undecided · {_inr(tot.get('value_destroyed_inr'))} destroyed"],
         ["Logger file SHA-256", logger_sha256],
     ]
     t = Table([[Paragraph(k, cellb), Paragraph(v, cell)] for k, v in facts], colWidths=[42 * mm, None])
