@@ -1,0 +1,47 @@
+{
+  "preset_id": "dehradun-mussoorie-jan2026",
+  "title": "Dehradun-Mussoorie shallow dip",
+  "shipment_ref": "UK-DVS-2601-009",
+  "logger_id": "LT-DEMO-0109",
+  "modelled": true,
+  "route": [
+    {
+      "name": "Dehradun District Vaccine Store",
+      "lat": 30.3165,
+      "lon": 78.0322,
+      "role": "origin"
+    },
+    {
+      "name": "Mussoorie Hill PHC",
+      "lat": 30.4598,
+      "lon": 78.0644,
+      "role": "destination"
+    }
+  ],
+  "lots": [
+    {
+      "lot_id": "LOT-BCG-2601A",
+      "vaccine_code": "BCG",
+      "doses": 600,
+      "vial_type": "MULTI_DOSE"
+    },
+    {
+      "lot_id": "LOT-HEPB-2601B",
+      "vaccine_code": "HEPB",
+      "doses": 500,
+      "vial_type": "MULTI_DOSE"
+    },
+    {
+      "lot_id": "LOT-DPT-2601C",
+      "vaccine_code": "DPT",
+      "doses": 300,
+      "vial_type": "MULTI_DOSE"
+    },
+    {
+      "lot_id": "LOT-TT-2601D",
+      "vaccine_code": "TT",
+      "doses": 200,
+      "vial_type": "SINGLE_DOSE_0_5ML"
+    }
+  ]
+}

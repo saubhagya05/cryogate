@@ -1,0 +1,44 @@
+{
+  "CryoGate": {
+    "entityTypes": {
+      "Actor": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "actorType": { "type": "String" }
+          }
+        }
+      },
+      "VaccineLot": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "vaccineCode": { "type": "String" },
+            "freezeSensitive": { "type": "Boolean" },
+            "shakeTestApplicable": { "type": "Boolean" },
+            "singleDose": { "type": "Boolean" }
+          }
+        }
+      }
+    },
+    "actions": {
+      "ReleaseLot": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["VaccineLot"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "freezeBreached": { "type": "Boolean" },
+              "heatBreached": { "type": "Boolean" },
+              "minTempCentiC": { "type": "Long" },
+              "shakeTestCompleted": { "type": "Boolean" },
+              "shakeTestPassed": { "type": "Boolean" },
+              "pharmacistApproved": { "type": "Boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

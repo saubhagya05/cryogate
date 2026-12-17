@@ -1,0 +1,47 @@
+{
+  "preset_id": "shimla-kullu-dec2026",
+  "title": "Shimla-Kullu overnight freeze",
+  "shipment_ref": "HP-CVS-2612-017",
+  "logger_id": "LT-DEMO-0417",
+  "modelled": true,
+  "route": [
+    {
+      "name": "Chandigarh Regional Vaccine Store",
+      "lat": 30.7333,
+      "lon": 76.7794,
+      "role": "origin"
+    },
+    {
+      "name": "Shimla / Kufri ridge hub",
+      "lat": 31.1048,
+      "lon": 77.1734,
+      "role": "hub"
+    },
+    {
+      "name": "Kullu District Hospital",
+      "lat": 31.9579,
+      "lon": 77.1095,
+      "role": "destination"
+    }
+  ],
+  "lots": [
+    {
+      "lot_id": "LOT-OPV-2612A",
+      "vaccine_code": "OPV",
+      "doses": 1200,
+      "vial_type": "MULTI_DOSE"
+    },
+    {
+      "lot_id": "LOT-IPV-2612B",
+      "vaccine_code": "IPV",
+      "doses": 400,
+      "vial_type": "MULTI_DOSE"
+    },
+    {
+      "lot_id": "LOT-PENTA-2612C",
+      "vaccine_code": "PENTAVALENT",
+      "doses": 800,
+      "vial_type": "MULTI_DOSE"
+    }
+  ]
+}
