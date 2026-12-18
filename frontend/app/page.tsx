@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type { BuilderInput, Lot, Policy, Preset, Shipment, ShipmentSummary } from "@/lib/types";
 import { ago, dayMonth, fmtC, fmtINR, fmtNum, hhmm, minutesLabel, vaccineName } from "@/lib/format";
 import ThermalChart from "@/components/ThermalChart";
@@ -22,8 +22,8 @@ function Background() {
   return (
     <div className="bg" aria-hidden="true">
       {motion
-        ? <video src="/sleet.mp4" poster="/sleet.jpg" autoPlay muted loop playsInline preload="auto" />
-        : <img src="/sleet.jpg" alt="" />}
+        ? <video src="/bg.mp4" poster="/bg.jpg" autoPlay muted loop playsInline preload="auto" />
+        : <img src="/bg.jpg" alt="" />}
     </div>
   );
 }
@@ -290,6 +290,7 @@ export default function Page() {
   const [ship, setShip] = useState<Shipment | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [shakeLot, setShakeLot] = useState<Lot | null>(null);
   const [approveLot, setApproveLot] = useState<Lot | null>(null);
   const [ready, setReady] = useState(false);
@@ -312,6 +313,7 @@ export default function Page() {
     setSid(id);
     setShip(null);
     setErr(null);
+    setNotice(null);
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("s", id); else url.searchParams.delete("s");
     window.history.replaceState(null, "", url);
@@ -325,9 +327,16 @@ export default function Page() {
       setShip(s);
       setErr(null);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        // An old link to a check that was cleared: go back to the start page instead of polling forever.
+        select(null);
+        setNotice("That check isn't here any more. Practice checks are cleared from time to time. Start a new one below; it only takes a few seconds.");
+        loadHistory();
+        return;
+      }
       setErr((e as Error).message);
     }
-  }, [sid]);
+  }, [sid, select, loadHistory]);
 
   // Poll quickly while the workflow is moving; slowly once every lot is decided.
   useEffect(() => {
@@ -395,6 +404,7 @@ export default function Page() {
             </span>
           </div>
 
+          {notice && <div className="alert info">{notice}</div>}
           {err && <div className="alert danger">{err}</div>}
           {!ready ? null : !sid ? (
             <NewCheck presets={presets} creating={creating} onPreset={createPreset} onBuild={createBuilt} />
