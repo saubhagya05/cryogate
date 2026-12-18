@@ -370,7 +370,7 @@ details > summary::-webkit-details-marker { display: none; }
 .stage video, .stage img { width: 100%; height: 100%; object-fit: cover; }
 .guide { position: absolute; top: 8%; width: 30%; height: 84%; border: 2px dashed rgba(139, 233, 255, 0.8); border-radius: 14px; }
 .guide span { position: absolute; top: -1px; left: 50%; transform: translate(-50%, -50%); background: var(--ice); color: #04121a; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
-.samples { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.samples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .sample { text-align: left; padding: 8px; border-radius: 16px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--edge); cursor: pointer; display: flex; flex-direction: column; gap: 8px; font-size: 13px; font-weight: 600; }
 .sample:hover { border-color: var(--ice); }
 .sample img { border-radius: 10px; aspect-ratio: 4 / 3; object-fit: cover; }

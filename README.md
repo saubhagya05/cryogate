@@ -35,9 +35,14 @@ pharmacist at a district store, at 7 a.m., with a CSV file.
    to *released* as each step happens; nothing counts as saved before a pharmacist signs.
 4. **Pauses for humans.** AWS Step Functions runs one branch per lot and stops on `waitForTaskToken` until a Shake Test
    photo or a pharmacist's sign-off arrives.
-5. **Reads the Shake Test from a photo.** OpenCV in a container Lambda finds the clear band in the frozen control and
-   the suspect vial, compares how fast each settled, and returns PASS, FAIL or a request to retake. An unclear photo
-   never changes a verdict.
+5. **Reads the Shake Test from a photo.** OpenCV in a container Lambda finds each glass (rim and base), measures how
+   cloudy the middle of the liquid still is in the frozen control and in the vial from the box, and compares the two
+   in the same frame, so room lighting cancels out. It returns PASS, FAIL, or "too early / too close, retake": an
+   unclear photo never changes a verdict. It was tuned and tested on real phone photos of a stand-in Shake Test
+   (chalk in water settles like a frozen vial, diluted milk stays cloudy like a good one), taken 0, 2, 5 and 10 minutes
+   after shaking: all 8 read correctly, and so do 224 variations of them (darker, brighter, smaller, tilted, shifted,
+   noisy, heavy JPEG), with no PASS/FAIL mix-ups. The photos are in `backend/tests/fixtures/shake`. Stand-ins are not
+   vaccine; a trained health worker still does the real test and a pharmacist confirms it.
 6. **Enforces the safety wall with Cedar.** Every release is a Cedar authorization. Two policies forbid any AI
    principal from releasing, whatever the context says. On every shipment CryoGate submits a release request as the
    investigator agent, with every flag in its favour, and the console shows Cedar's live `DENY`.

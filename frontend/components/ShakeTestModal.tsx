@@ -28,11 +28,33 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
+// Real phone photos of the Shake Test stand-in (chalk = frozen vial, milk = vial that was never frozen).
+const SAMPLES = [
+  { src: "/samples/shake-pass.jpg", label: "Box vial still cloudy", hint: "should pass", alt: "Real photo after 5 minutes: frozen vial clear, box vial still cloudy" },
+  { src: "/samples/shake-fail.jpg", label: "Both cleared", hint: "should fail", alt: "Real photo after 5 minutes: both vials cleared" },
+  { src: "/samples/shake-early.jpg", label: "Just shaken", hint: "too early", alt: "Real photo right after shaking: both vials still cloudy" },
+];
+
+const pct = (v: unknown) => `${Math.round(Number(v ?? 0) * 100)}%`;
+const gap = (r: ShakeReading) => {
+  const d = Math.round((Number(r.test_cloudiness ?? 0) - Number(r.control_cloudiness ?? 0)) * 100);
+  return d > 0 ? `+${d}` : `${d}`;
+};
+
+const VERDICT_TITLE: Record<string, string> = {
+  PASS: "Passed",
+  FAIL: "Failed",
+  INCONCLUSIVE_CONTROL_NOT_SETTLED: "Too early to tell",
+  INCONCLUSIVE_BORDERLINE: "Too close to call",
+};
+
 const VERDICT_TEXT: Record<string, string> = {
-  PASS: "The vial from the box settled more slowly than the frozen one, so it was not damaged by freezing.",
-  FAIL: "The vial from the box settled as fast as the frozen one: it was damaged by freezing and must be destroyed.",
+  PASS: "The vial from the box stayed cloudy while the frozen one cleared, so it was not damaged by freezing.",
+  FAIL: "The vial from the box cleared just like the frozen one: it was damaged by freezing and must be destroyed.",
   INCONCLUSIVE_LOW_CONTRAST: "Not enough contrast between liquid and background. Use a dark backdrop and even light.",
-  INCONCLUSIVE_CONTROL_NOT_SETTLED: "The frozen control has not settled yet. Wait a few more minutes, then retake.",
+  INCONCLUSIVE_CONTROL_NOT_SETTLED: "Too early to tell: the frozen vial hasn't settled yet. Wait a few minutes, then take another photo.",
+  INCONCLUSIVE_BORDERLINE: "Too close to call. Wait two minutes and take another photo.",
+  INCONCLUSIVE_NO_VIAL: "Couldn't find both vials. Frozen one in the left box, the vial from the box in the right box.",
   INCONCLUSIVE_BAD_IMAGE: "The photo could not be read. Retake it with both vials inside the guides.",
 };
 
@@ -178,27 +200,25 @@ export default function ShakeTestModal({ sid, lot, onClose, onDone }: {
                   <div className="stage" style={{ aspectRatio: aspect }}>
                     <video ref={video} autoPlay playsInline muted
                       onLoadedMetadata={(e) => setAspect(`${e.currentTarget.videoWidth} / ${e.currentTarget.videoHeight}`)} />
-                    <div className="guide" style={{ left: "10%" }}><span>CONTROL · FROZEN</span></div>
-                    <div className="guide" style={{ left: "60%" }}><span>TEST · SUSPECT</span></div>
+                    <div className="guide" style={{ left: "10%" }}><span>FROZEN VIAL</span></div>
+                    <div className="guide" style={{ left: "60%" }}><span>VIAL FROM THE BOX</span></div>
                   </div>
                 )
               ) : tab === "upload" ? (
                 <label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }}>
                   <Upload size={22} />
                   <div style={{ marginTop: 8, fontWeight: 600 }}>Drop a photo here or click to choose</div>
-                  <div style={{ fontSize: 12, marginTop: 4 }}>Control vial in the left third, suspect vial in the right third</div>
+                  <div style={{ fontSize: 12, marginTop: 4 }}>Frozen vial on the left, vial from the box on the right, dark background</div>
                   <input type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
                 </label>
               ) : (
                 <div className="samples">
-                  <button className="sample" onClick={() => pickImage("/samples/shake-pass.jpg")}>
-                    <img src="/samples/shake-pass.jpg" alt="Sample photo: suspect vial still cloudy" />
-                    <div>Box vial still cloudy <span className="muted" style={{ fontWeight: 500 }}>· should pass</span></div>
-                  </button>
-                  <button className="sample" onClick={() => pickImage("/samples/shake-fail.jpg")}>
-                    <img src="/samples/shake-fail.jpg" alt="Sample photo: both vials settled" />
-                    <div>Both settled fast <span className="muted" style={{ fontWeight: 500 }}>· should fail</span></div>
-                  </button>
+                  {SAMPLES.map((x) => (
+                    <button key={x.src} className="sample" onClick={() => pickImage(x.src)}>
+                      <img src={x.src} alt={x.alt} />
+                      <div>{x.label} <span className="muted" style={{ fontWeight: 500 }}>· {x.hint}</span></div>
+                    </button>
+                  ))}
                 </div>
               )}
             </>
@@ -224,20 +244,21 @@ export default function ShakeTestModal({ sid, lot, onClose, onDone }: {
           {result && (
             <div className="result">
               {reading?.annotated_url ? (
-                <img className="thumb" src={reading.annotated_url} alt="Annotated Shake Test photo with detected clear bands" />
+                <img className="thumb" src={reading.annotated_url} alt="Shake Test photo marked with the parts of each vial the computer measured" />
               ) : preview ? <img className="thumb" src={preview} alt="Submitted photo" /> : <div />}
               <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                 <div>
                   <div className="eyebrow">Verdict</div>
-                  <div className="verdict" style={{ color: tone }}>{reading ? reading.verdict.replace(/_/g, " ") : (result.lot.shake_test?.passed ? "PASS" : "FAIL")}</div>
+                  <div className="verdict" style={{ color: tone }}>{reading ? VERDICT_TITLE[reading.verdict] ?? "Retake the photo" : (result.lot.shake_test?.passed ? "Passed" : "Failed")}</div>
                   <div className="muted" style={{ fontSize: 13 }}>{reading ? VERDICT_TEXT[reading.verdict] ?? reading.message : "Recorded by the pharmacist."}</div>
                 </div>
-                {reading && reading.settling_ratio != null && (
+                {reading && reading.control_cloudiness != null && (
                   <div className="metrics">
-                    <div className="fact"><div className="k">Frozen vial: clear at top</div><div className="v">{Math.round(Number(reading.control_clear_fraction ?? 0) * 100)}%</div></div>
-                    <div className="fact"><div className="k">Box vial: clear at top</div><div className="v">{Math.round(Number(reading.test_clear_fraction ?? 0) * 100)}%</div></div>
-                    <div className="fact"><div className="k">Settling ratio</div><div className="v">{Number(reading.settling_ratio).toFixed(2)} <span className="faint" style={{ fontSize: 11 }}>≤ 0.55</span></div></div>
-                    <div className="fact"><div className="k">Turbidity kept</div><div className="v">{Number(reading.turbidity_retention ?? 0).toFixed(2)}× <span className="faint" style={{ fontSize: 11 }}>≥ 1.25</span></div></div>
+                    <div className="fact"><div className="k">Frozen vial: cloudiness</div><div className="v">{pct(reading.control_cloudiness)}</div></div>
+                    <div className="fact"><div className="k">Box vial: cloudiness</div><div className="v">{pct(reading.test_cloudiness)}</div></div>
+                    <div className="fact" style={{ gridColumn: "1 / -1" }}><div className="k">Difference</div><div className="v">
+                      {gap(reading)} points <span className="faint" style={{ fontSize: 11 }}>pass needs 25 or more · fail is 12 or less</span>
+                    </div></div>
                   </div>
                 )}
                 {result.applied ? (

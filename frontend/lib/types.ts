@@ -202,6 +202,8 @@ export interface ShipmentSummary {
 export interface ShakeReading {
   verdict: "PASS" | "FAIL" | string;
   passed?: boolean | null;
+  control_cloudiness?: number | null;
+  test_cloudiness?: number | null;
   control_clear_fraction?: number | null;
   test_clear_fraction?: number | null;
   settling_ratio?: number | null;

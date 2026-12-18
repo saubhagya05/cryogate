@@ -86,7 +86,7 @@ export default function LotRow({ lot, onShake, onApprove }: {
           </div>
           {lot.shake_test?.annotated_url && (
             <a className="why-wide" href={lot.shake_test.annotated_url} target="_blank" rel="noreferrer" title="Open the full Shake Test photo">
-              <img className="thumb" src={lot.shake_test.annotated_url} alt={`Shake Test photo for ${lot.lot_id}, with the clear bands the computer found`} />
+              <img className="thumb" src={lot.shake_test.annotated_url} alt={`Shake Test photo for ${lot.lot_id}, with the parts of each vial the computer measured`} />
             </a>
           )}
           {lot.shake_test && !lot.shake_test.annotated_url && (
