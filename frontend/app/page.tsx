@@ -10,10 +10,11 @@ import SafetyWall from "@/components/SafetyWall";
 import Investigator from "@/components/Investigator";
 import LiveAws from "@/components/LiveAws";
 import NewCheck from "@/components/NewCheck";
+import Overview, { type StartMode } from "@/components/Overview";
 import ShakeTestModal from "@/components/ShakeTestModal";
 import ApproveModal from "@/components/ApproveModal";
 import ReportButton from "@/components/ReportButton";
-import { ArrowLeft, Check, Hourglass, Plus, Snowflake, Thermo, Vial } from "@/components/icons";
+import { ArrowLeft, Check, Hourglass, Plus, Pulse, Snowflake, Thermo, Vial } from "@/components/icons";
 
 /* ---------- background ---------- */
 function Background() {
@@ -35,24 +36,27 @@ const STATE: Record<string, { label: string; color: string }> = {
   AWAITING_ACTIONS: { label: "Needs you", color: "var(--warn)" },
 };
 
-function Sidebar({ history, loaded, active, online, onNew, onOpen }: {
-  history: ShipmentSummary[]; loaded: boolean; active: string | null; online: boolean | null;
-  onNew: () => void; onOpen: (id: string) => void;
+function Sidebar({ history, loaded, active, view, online, onHome, onNew, onOpen }: {
+  history: ShipmentSummary[]; loaded: boolean; active: string | null; view: "home" | "new"; online: boolean | null;
+  onHome: () => void; onNew: () => void; onOpen: (id: string) => void;
 }) {
   return (
     <aside className="card side">
-      <button className="brand" onClick={onNew} aria-label="CryoGate home">
+      <button className="brand" onClick={onHome} aria-label="CryoGate overview">
         <span className="brand-mark"><Snowflake size={20} /></span>
         <span>
           <div className="brand-name">CryoGate</div>
-          <div className="brand-sub">Vaccine freeze check</div>
+          <div className="brand-sub">Cold-chain freeze triage</div>
         </span>
       </button>
 
-      <button className="btn primary block" onClick={onNew}><Plus size={17} /> New check</button>
+      <nav className="nav">
+        <button className={`nav-i ${!active && view === "home" ? "on" : ""}`} onClick={onHome}><Pulse size={16} /> Overview</button>
+        <button className={`nav-i ${!active && view === "new" ? "on" : ""}`} onClick={onNew}><Plus size={16} /> New freeze check</button>
+      </nav>
 
       <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}>
-        <div className="side-h">Your checks</div>
+        <div className="side-h">Recent checks</div>
         <div className="side-list">
           {history.slice(0, 30).map((h) => {
             const st = STATE[h.status] ?? STATE.AWAITING_ACTIONS;
@@ -65,7 +69,7 @@ function Sidebar({ history, loaded, active, online, onNew, onOpen }: {
             );
           })}
           {!history.length && (loaded
-            ? <div className="faint" style={{ fontSize: 13, padding: "4px 10px" }}>Nothing yet. Start with an example.</div>
+            ? <div className="faint" style={{ fontSize: 13, padding: "4px 10px" }}>No checks yet.</div>
             : <div className="skeleton" style={{ height: 120 }} />)}
         </div>
       </div>
@@ -291,6 +295,8 @@ export default function Page() {
   const [creating, setCreating] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [view, setView] = useState<"home" | "new">("home");
+  const [startMode, setStartMode] = useState<StartMode>("upload");
   const [shakeLot, setShakeLot] = useState<Lot | null>(null);
   const [approveLot, setApproveLot] = useState<Lot | null>(null);
   const [ready, setReady] = useState(false);
@@ -314,6 +320,7 @@ export default function Page() {
     setShip(null);
     setErr(null);
     setNotice(null);
+    if (!id) setView("home");
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("s", id); else url.searchParams.delete("s");
     window.history.replaceState(null, "", url);
@@ -378,6 +385,11 @@ export default function Page() {
       setCreating(null);
     }
   };
+  const goNew = useCallback((mode: StartMode = "upload") => {
+    select(null);
+    setStartMode(mode);
+    setView("new");
+  }, [select]);
   const createPreset = (id: string) => start(id, () => api.createFromPreset(id));
   const createBuilt = (b: BuilderInput) => start("builder", () => api.createFromBuilder(b));
   const afterAction = () => { refresh(); loadHistory(); };
@@ -386,17 +398,23 @@ export default function Page() {
     <>
       <Background />
       <div className="shell">
-        <Sidebar history={history} loaded={historyLoaded} active={sid} online={online} onNew={() => select(null)} onOpen={select} />
+        <Sidebar history={history} loaded={historyLoaded} active={sid} view={view} online={online} onHome={() => select(null)} onNew={() => goNew()} onOpen={select} />
         <main className="main">
           <div className="card topbar">
             <div className="crumbs">
               {sid ? (
                 <>
-                  <button className="linkish" onClick={() => select(null)} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><ArrowLeft size={15} /> New check</button>
+                  <button className="linkish" onClick={() => select(null)} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><ArrowLeft size={15} /> Overview</button>
                   <span className="faint">/</span>
                   <b>{ship?.title ?? "Loading…"}</b>
                 </>
-              ) : <b>Start a freeze check</b>}
+              ) : view === "new" ? (
+                <>
+                  <button className="linkish" onClick={() => select(null)} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><ArrowLeft size={15} /> Overview</button>
+                  <span className="faint">/</span>
+                  <b>New freeze check</b>
+                </>
+              ) : <b>Overview</b>}
             </div>
             <span className={`pill ${online ? "ok" : ""}`}>
               <i className={`dot ${online ? "live" : ""}`} style={{ color: online === false ? "var(--danger)" : undefined }} />
@@ -406,8 +424,18 @@ export default function Page() {
 
           {notice && <div className="alert info">{notice}</div>}
           {err && <div className="alert danger">{err}</div>}
-          {!ready ? null : !sid ? (
-            <NewCheck presets={presets} creating={creating} onPreset={createPreset} onBuild={createBuilt} />
+          {!ready ? null : !sid && view === "new" ? (
+            <>
+              <header className="page-h">
+                <div>
+                  <h1>New freeze check</h1>
+                  <p>Add the temperature log from the cold box and say what was inside. Results come back in about 10 seconds.</p>
+                </div>
+              </header>
+              <NewCheck key={startMode} initial={startMode} presets={presets} creating={creating} onPreset={createPreset} onBuild={createBuilt} />
+            </>
+          ) : !sid ? (
+            <Overview history={history} loaded={historyLoaded} onNew={goNew} onOpen={select} />
           ) : ship ? (
             <ShipmentView ship={ship} policies={policies} onShake={setShakeLot} onApprove={setApproveLot} onChange={refresh} />
           ) : (

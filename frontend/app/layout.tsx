@@ -7,13 +7,13 @@ const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono-face", 
 const hindi = Noto_Sans_Devanagari({ subsets: ["devanagari"], weight: ["400", "600"], variable: "--font-hindi", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "CryoGate · Did the vaccines survive the cold night?",
+  title: "CryoGate · Vaccine freeze checks",
   description:
     "Logger to verdict in minutes: physics-based freeze triage for vaccine shipments, a camera-read WHO Shake Test, and a Cedar safety wall no AI can cross.",
   icons: { icon: "/favicon.svg" },
 };
 
-export const viewport: Viewport = { themeColor: "#03060b" };
+export const viewport: Viewport = { themeColor: "#050505" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

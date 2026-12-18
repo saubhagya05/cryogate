@@ -60,20 +60,23 @@ function NightPreview({ low, mins }: { low: number; mins: number }) {
   const d = pts.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(Math.max(lo, v)).toFixed(1)}`).join("");
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" aria-label="Shape of the night you are building">
-      <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="#8be9ff" strokeOpacity={0.5} strokeDasharray="5 4" />
-      <text x={4} y={y(0) - 4} fontSize="11" fill="#8be9ff">0 °C</text>
-      <path d={d} fill="none" stroke={low < 0 ? "#ff7a8a" : "#8be9ff"} strokeWidth={2.4} strokeLinejoin="round" />
+      <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="#ece7de" strokeOpacity={0.5} strokeDasharray="5 4" />
+      <text x={4} y={y(0) - 4} fontSize="11" fill="#ece7de">0 °C</text>
+      <path d={d} fill="none" stroke={low < 0 ? "#ff7a8a" : "#ece7de"} strokeWidth={2.4} strokeLinejoin="round" />
     </svg>
   );
 }
 
-export default function NewCheck({ presets, creating, onPreset, onBuild }: {
+export type { Mode };
+
+export default function NewCheck({ presets, creating, onPreset, onBuild, initial = "upload" }: {
+  initial?: Mode;
   presets: Preset[];
   creating: string | null;
   onPreset: (id: string) => void;
   onBuild: (b: BuilderInput) => void;
 }) {
-  const [mode, setMode] = useState<Mode>("example");
+  const [mode, setMode] = useState<Mode>(initial);
   const [route, setRoute] = useState(ROUTES[0].id);
   const [low, setLow] = useState(-1.2);
   const [mins, setMins] = useState(120);
@@ -158,32 +161,16 @@ export default function NewCheck({ presets, creating, onPreset, onBuild }: {
 
   return (
     <>
-      <section className="card hero">
-        <div>
-          <div className="eyebrow" style={{ marginBottom: 12, color: "var(--ice)" }}>Vaccine cold chain · winter</div>
-          <h1>Did the vaccines survive <em>the cold night?</em></h1>
-          <p>
-            A frozen vaccine can look exactly like a good one. Give CryoGate the temperature log from the cold box and it
-            tells you, vaccine by vaccine, what is safe, what needs a quick test, and what must be thrown away.
-          </p>
-        </div>
-        <div className="how">
-          <div className="how-step"><span className="how-n">1</span><div><b>Add the temperature log</b><span>From the box&apos;s data logger, or build a night with two sliders.</span></div></div>
-          <div className="how-step"><span className="how-n">2</span><div><b>Each vaccine gets a verdict</b><span>Using WHO freeze limits, checked on AWS in seconds.</span></div></div>
-          <div className="how-step"><span className="how-n">3</span><div><b>A pharmacist decides</b><span>Photo Shake Test for the doubtful ones. Only a person can release.</span></div></div>
-        </div>
-      </section>
-
       <section className="card start">
         <div className="start-tabs" role="tablist" aria-label="How to start">
-          <button className={`start-tab ${mode === "example" ? "on" : ""}`} onClick={() => setMode("example")} role="tab" aria-selected={mode === "example"}>
-            <span className="ico"><Truck size={18} /></span><span><b>Try an example</b><span>Two winter nights in the hills</span></span>
-          </button>
-          <button className={`start-tab ${mode === "build" ? "on" : ""}`} onClick={() => setMode("build")} role="tab" aria-selected={mode === "build"}>
-            <span className="ico"><Sliders size={18} /></span><span><b>Build your own night</b><span>Pick how cold and for how long</span></span>
-          </button>
           <button className={`start-tab ${mode === "upload" ? "on" : ""}`} onClick={() => setMode("upload")} role="tab" aria-selected={mode === "upload"}>
             <span className="ico"><Upload size={18} /></span><span><b>Upload a logger file</b><span>CSV from a data logger</span></span>
+          </button>
+          <button className={`start-tab ${mode === "build" ? "on" : ""}`} onClick={() => setMode("build")} role="tab" aria-selected={mode === "build"}>
+            <span className="ico"><Sliders size={18} /></span><span><b>Simulate a night</b><span>Pick how cold and for how long</span></span>
+          </button>
+          <button className={`start-tab ${mode === "example" ? "on" : ""}`} onClick={() => setMode("example")} role="tab" aria-selected={mode === "example"}>
+            <span className="ico"><Truck size={18} /></span><span><b>Use sample data</b><span>Two real winter routes</span></span>
           </button>
         </div>
 
@@ -217,7 +204,7 @@ export default function NewCheck({ presets, creating, onPreset, onBuild }: {
                   <span className={`slider-val num ${low <= 0 ? "c-danger" : "c-ice"}`}>{fmtC(low)}</span>
                 </div>
                 <div className="track">
-                  <div className="track-bg" style={{ background: "linear-gradient(90deg, #ff7a8a, #ffd166 60%, #8be9ff 75%, #6ef2b0)" }} />
+                  <div className="track-bg" style={{ background: "linear-gradient(90deg, #ff7a8a, #ffd166 60%, #ece7de 75%, #6ef2b0)" }} />
                   <input type="range" min={LOW.min} max={LOW.max} step={0.1} value={low} aria-label="Lowest temperature"
                     onChange={(e) => setLow(Number(e.target.value))} style={{ ["--p" as string]: `${pct}%` }} />
                 </div>
