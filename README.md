@@ -1,125 +1,134 @@
 # CryoGate
 
-**Winter cold-chain freeze triage for vaccine shipments.** A frozen vaccine looks exactly like a good one.
-CryoGate turns a cold box's data-logger file into a lot-by-lot verdict in minutes: physics decides what was
-exposed, a camera reads the WHO Shake Test, Cedar policy decides what may be released, and only a human
-pharmacist can release a vial. No AI can.
+**A vaccine that froze on the road looks exactly like one that didn't.** CryoGate helps the person at a district
+vaccine store decide, the morning after a cold night, which vials are still good, which need a quick test, and which
+have to go. It reads the cold box's temperature log, checks every vaccine against its own freeze limit, reads the
+WHO Shake Test from a phone photo, and leaves the final call to a pharmacist. The AI in it is never allowed to release
+a dose, and that rule is enforced in code, not just promised.
 
-Built for WinterHacks 2026 (WeMakeDevs × AWS). Runs entirely on AWS in `ap-south-1` (Mumbai).
+Built solo for WinterHacks 2026 (WeMakeDevs × AWS). It runs on AWS in Mumbai.
 
-- **Live console:** https://main.d1njkuqw54d35y.amplifyapp.com
-- **API:** https://hcgpsksto5.execute-api.ap-south-1.amazonaws.com/health
+- **Try it:** https://main.d1njkuqw54d35y.amplifyapp.com
+- **API health:** https://hcgpsksto5.execute-api.ap-south-1.amazonaws.com/health
 
-## The problem
+![The overview page: totals across all checks and a list of what needs attention](docs/img/overview.jpg)
 
-In winter, cold boxes on hill routes in North India can slip below 0 °C overnight, for example during a halt
-on an open ridge or when ice packs go in unconditioned. Vaccines react very differently:
+## Why this exists
 
-| Freeze-tolerant | Freeze-sensitive, aluminium-adsorbed | Freeze-sensitive, not adsorbed |
+Every winter, vaccines travel up hill roads in North India in cold boxes. On a long night halt on an open ridge,
+the inside of the box can slip below 0 °C. Some vaccines don't care. Others are quietly ruined:
+
+| Doesn't mind the cold | Might be damaged | Damaged, and you can't tell |
 | --- | --- | --- |
-| OPV, BCG, MR: unharmed | Penta, DPT, Hep B, TT, PCV: may be damaged; the **WHO Shake Test** tells you | IPV: damage cannot be detected, so the lot must go |
+| OPV, BCG, measles-rubella | Hep B, Pentavalent, DPT, TT, PCV. The WHO Shake Test can tell you. | IPV. No test shows it, so the lot has to go. |
 
-The usual response to a cold excursion is all or nothing: throw the whole box away (lakhs of rupees of good vaccine
-lost) or use it all (children get vaccine that no longer protects). The person deciding is a cold-chain handler or
-pharmacist at a district store, at 7 a.m., with a CSV file.
+Today the choice is usually all or nothing. Throw the whole box away and lose lakhs of rupees of good vaccine, or use
+it all and risk giving children a shot that no longer protects them. The person making that call is a cold-chain
+handler or pharmacist with a CSV file and very little time.
 
-## What CryoGate does
+## What it does
 
-1. **Reads the logger.** Upload a logger CSV, run one of two example nights, or build your own night with two
-   sliders (how cold, for how long) and your own vaccines and doses; the console marks built nights as modelled. A Python Lambda computes the mean kinetic temperature
-   (USP <1079>), every continuous window below each vaccine's own freeze limit (15 min or more), and heat excursions
-   above 8 °C (60 min or more).
-2. **Decides each lot** in plain words, most urgent first, with per-vaccine rules: release-ready, Shake Test required, pooled Shake Test for single-dose
-   vials, heat review, or destroy and reorder (SNS).
-3. **Counts money only when it is decided.** Rupees move from *waiting for a test* to *safe, waiting for sign-off*
-   to *released* as each step happens; nothing counts as saved before a pharmacist signs.
-4. **Pauses for humans.** AWS Step Functions runs one branch per lot and stops on `waitForTaskToken` until a Shake Test
-   photo or a pharmacist's sign-off arrives.
-5. **Reads the Shake Test from a photo.** OpenCV in a container Lambda finds each glass (rim and base), measures how
-   cloudy the middle of the liquid still is in the frozen control and in the vial from the box, and compares the two
-   in the same frame, so room lighting cancels out. It returns PASS, FAIL, or "too early / too close, retake": an
-   unclear photo never changes a verdict. It was tuned and tested on real phone photos of a stand-in Shake Test
-   (chalk in water settles like a frozen vial, diluted milk stays cloudy like a good one), taken 0, 2, 5 and 10 minutes
-   after shaking: all 8 read correctly, and so do 224 variations of them (darker, brighter, smaller, tilted, shifted,
-   noisy, heavy JPEG), with no PASS/FAIL mix-ups. The photos are in `backend/tests/fixtures/shake`. Stand-ins are not
-   vaccine; a trained health worker still does the real test and a pharmacist confirms it.
-6. **Enforces the safety wall with Cedar.** Every release is a Cedar authorization. Two policies forbid any AI
-   principal from releasing, whatever the context says. On every shipment CryoGate submits a release request as the
-   investigator agent, with every flag in its favour, and the console shows Cedar's live `DENY`.
-7. **Explains the night.** Real hourly weather for each route point (Open-Meteo archive, elevation-corrected) is
-   matched to the freeze window. Google Gemini then writes the root cause, a pharmacist brief in English and Hindi,
-   and corrective actions, from the engine's facts only. Code enforces it: an answer containing any number that is
-   not in the facts, or a Hindi brief that does not match the English line for line, is rejected and the next model
-   is tried; if none succeeds, a rules-engine brief (also in English and Hindi) is used. Answers are cached by a
-   hash of the facts, so repeated runs are instant and a public URL cannot drain the quota. The AI cannot change a
-   verdict.
-8. **Shows its work.** Each shipment page streams that shipment's real AWS Step Functions event history (states
-   entered, Lambda calls, pauses for a person), read through the API with `GetExecutionHistory`.
+**1. You give it the temperature log.** Upload the CSV from the box's data logger. If you don't have one, you can
+simulate a night with two sliders (how cold, for how long) or use one of two sample routes.
 
-## Architecture
+**2. Every vaccine gets a plain answer.** Each lot is checked against its own freeze limit (for example −0.5 °C for
+Hep B, 0 °C where WHO gives no number). You get one of: safe, needs a Shake Test, or destroy, with the reason in one
+sentence. A destroyed lot sends an alert and orders a replacement.
 
-```
-Console (Next.js, AWS Amplify Hosting)
-   │  HTTPS
-   ▼
-Amazon API Gateway (HTTP API, throttled) ──► API Lambda ──► DynamoDB (shipments, lots, task tokens)
-   │                                             │      └─► S3 (logger CSV, series, weather, photos)
-   │                                             └─► Shake Test container Lambda (OpenCV)
-   ▼
-AWS Step Functions
-   ├─ Thermal physics + Cedar split (Lambda)
-   └─ Parallel
-       ├─ Map: one branch per lot
-       │    ├─ destroy → SNS quarantine alert + reorder
-       │    ├─ Shake Test → waitForTaskToken → verdict
-       │    └─ pharmacist approval → waitForTaskToken → Cedar release
-       └─ Investigator (weather correlation + brief)
-```
+![A check: what to do next, money by status, and each vaccine with its verdict](docs/img/check.jpg)
 
-All infrastructure is AWS CDK v2 (TypeScript) in [`infra/`](infra/lib/cryogate-stack.ts).
+**3. The Shake Test is read from a photo.** For the "might be damaged" vaccines, a health worker freezes one vial on
+purpose, shakes it next to a vial from the box, waits, and takes a photo. A frozen vaccine clumps and settles fast,
+so its liquid goes clear. CryoGate measures how cloudy each one still is and compares them in the same photo:
 
-| AWS service | Role |
+- the box vial cleared like the frozen one: **fail**, destroy it
+- the frozen one hasn't settled yet: **too early**, take another photo in a few minutes
+- the box vial is clearly cloudier: **pass**, it goes to the pharmacist
+- anything in between: **too close to call**, retake
+
+It never guesses. An unclear photo changes nothing.
+
+![The Shake Test reader's marked-up photo: the frozen vial has cleared, the box vial is still cloudy](docs/img/shake-test.jpg)
+
+I tuned and tested the reader on real phone photos of a stand-in test: chalk in water settles like a frozen vaccine,
+watered-down milk stays cloudy like a good one. Photos were taken 0, 2, 5 and 10 minutes after shaking. All 8 read
+correctly, and so did 224 edited copies of them (darker, brighter, smaller, tilted, shifted, grainy, heavily
+compressed), with no pass and fail mix-ups. The photos are in [`backend/tests/fixtures/shake`](backend/tests/fixtures/shake).
+
+**4. A pharmacist signs off.** Nothing is released until a named person signs. Money only moves into "released"
+when that happens. Before that, it's shown as on hold, so the numbers never look better than they are.
+
+**5. It explains what happened.** CryoGate pulls that night's real weather along the route and lines it up with the
+freeze. Then an AI model writes a short summary, in English and Hindi, of what went wrong and what to do next time.
+The AI only gets the facts the engine already worked out. Its answer is checked before it is shown: if it mentions a
+number that isn't in the facts, or the Hindi doesn't match the English line for line, it's thrown away and a plain
+rules-based summary is used instead. The AI can't change any decision.
+
+![The night's temperature against real outside weather, and the summary in English or Hindi](docs/img/night.jpg)
+
+**6. The AI is locked out of releasing.** Every release goes through a set of written rules (Cedar policies). Two of
+them say an AI can never release a vaccine, whatever reason it gives. To prove it, every check sends a release
+request from the AI with everything in its favour, and the page shows the rules refusing it.
+
+**7. You can see AWS doing the work.** Each check shows the real event history of its workflow on AWS: which step
+ran, which function was called, and where it paused to wait for a person.
+
+![Behind the scenes: the live event history from AWS Step Functions](docs/img/live-aws.jpg)
+
+At the end you can download a PDF report. It is stored so that nobody, including me, can edit or delete it for a set
+period.
+
+## How it runs on AWS
+
+![How CryoGate runs on AWS](docs/architecture.png)
+
+| AWS service | What it does here |
 | --- | --- |
-| AWS Step Functions | Orchestration; Parallel, Map, Choice and `waitForTaskToken` human pauses |
-| AWS Lambda (Python 3.13) | Physics engine, Cedar decisions, API, investigator |
-| AWS Lambda (container image) | OpenCV Shake Test reader with annotated output |
-| Amazon DynamoDB | Shipments and lots, parked task tokens |
-| Amazon S3 | Raw logger files, derived series, weather, photos |
-| Amazon SNS | Quarantine alerts and replacement orders |
-| AWS Secrets Manager | Gemini API key, readable only by the investigator |
-| Amazon API Gateway | HTTP API with throttling and CORS locked to the console |
-| AWS Amplify Hosting | The console, over HTTPS (needed for the camera) |
-| AWS CDK | Everything above as code |
+| AWS Step Functions | Runs one workflow per shipment. Handles every vaccine lot at the same time, and pauses for hours if needed until a person uploads a photo or signs off. |
+| AWS Lambda | The temperature checks, the release rules, the API, and the AI summary. |
+| AWS Lambda (container image) | The Shake Test photo reader (OpenCV is too big for a normal Lambda). |
+| Amazon DynamoDB | The state of every shipment and lot, and the "where to resume" token for each paused step. |
+| Amazon S3 | Logger files, weather data, photos and marked-up photos. |
+| S3 Object Lock | PDF reports that can't be changed or deleted. |
+| Amazon SNS | Alerts and replacement orders when a lot is destroyed. |
+| AWS Secrets Manager | The AI API key, readable only by the one function that needs it. |
+| Amazon API Gateway | The API. It has rate limits, and browsers can only call it from the CryoGate site. |
+| AWS Amplify Hosting | The website, over HTTPS (phones only allow the camera on HTTPS). |
+| AWS CDK | All of the above, written as code in [`infra/`](infra/lib/cryogate-stack.ts). |
 
-Cedar policies live in [`backend/cryogate/cedar/`](backend/cryogate/cedar/) and are evaluated with the open-source
-Cedar engine (`cedarpy`). An Amazon Verified Permissions backend is implemented in
-[`gate.py`](backend/cryogate/gate.py) and switches on with `CEDAR_BACKEND=avp`.
+The release rules are in [`backend/cryogate/cedar/`](backend/cryogate/cedar/) and run with the open-source Cedar
+engine. The same rules can run on Amazon Verified Permissions instead; that's built in
+[`gate.py`](backend/cryogate/gate.py) and turned on with `CEDAR_BACKEND=avp`.
+
+## What's real and what isn't
+
+- **The sample temperature logs are made up.** The weather is real: the Shimla to Kullu night uses archived weather
+  for 6–7 Dec 2026 at the Kufri ridge (2,620 m), where the air dropped to about −3.5 °C during the freeze. Vaccine
+  prices are rough figures.
+- **Freeze limits** follow WHO guidance where WHO gives a number, and use a careful 0 °C everywhere else. This is a
+  prototype to help people decide, not an approved medical device.
+- **The Shake Test photos are a stand-in** (chalk and milk), not real vaccine. A trained health worker still does the
+  real test, and a pharmacist confirms it.
+- **The AI model is Google Gemini.** Amazon Bedrock access wasn't approved for this new AWS account during the event.
+  The Bedrock version is written and switches on with `aiProvider: "bedrock"` in `infra/cdk.json`.
 
 ## Run it yourself
 
-Prerequisites: an AWS account bootstrapped for CDK in `ap-south-1`, Node 20+, Python 3.13, Docker.
+You need an AWS account set up for CDK in `ap-south-1`, Node 20+, Python 3.13 and Docker.
 
 ```bash
-python -m venv .venv && .venv/Scripts/pip install -r backend/requirements-dev.txt   # or bin/pip on Linux/macOS
-.venv/Scripts/python -m pytest backend/tests        # physics, Cedar, narrative and CV tests
+python -m venv .venv && .venv/Scripts/pip install -r backend/requirements-dev.txt   # bin/pip on Linux or macOS
+.venv/Scripts/python -m pytest backend/tests        # temperature rules, release rules, AI checks, Shake Test photos
 (cd infra && npm ci)
-bash scripts/deploy.sh                              # builds the Lambda bundle and the CV image, deploys the stack
-python scripts/deploy_site.py                       # builds the console and publishes it to Amplify
-python scripts/shake_e2e.py                         # end-to-end check against the deployed API
+bash scripts/deploy.sh                              # builds the functions and the photo reader, deploys everything
+python scripts/deploy_site.py                       # builds the website and publishes it
+python scripts/shake_e2e.py                         # sends the real test photos to the live API and checks the results
 ```
 
-## Honest notes
+## Built with AI assistance
 
-- **Demo data.** The two preset logger traces are modelled, not from a real shipment. The weather is real: the
-  Shimla–Kullu night uses the Open-Meteo archive for 6–7 Dec 2026 at the Kufri ridge (2,620 m), where the outside air
-  fell to about −3.5 °C during the freeze window. Lot costs are illustrative.
-- **Thresholds** follow WHO guidance where WHO gives a number (for example Hep B at −0.5 °C) and use a conservative 0 °C
-  elsewhere. This is a decision-support prototype, not a validated medical device.
-- **AI model.** Amazon Bedrock access was not approved for this new account during the event, so the investigator
-  uses Google Gemini (AI Studio API key); the Bedrock (Amazon Nova) path is implemented and switches on with
-  `aiProvider: "bedrock"` in `infra/cdk.json`.
-- **Built with AI assistance.** Code was written with Claude Code (Anthropic). The product idea, decisions and
-  testing direction are the team's.
+I built this with Claude Code (Anthropic), which helped plan it and wrote most of the code. I directed the work, made
+the product calls, took the Shake Test photos, and tested it.
 
 ## License
 
