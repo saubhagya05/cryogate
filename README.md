@@ -130,6 +130,12 @@ python scripts/shake_e2e.py                         # sends the real test photos
 I built this with Claude Code (Anthropic), which helped plan it and wrote most of the code. I directed the work, made
 the product calls, took the Shake Test photos, and tested it.
 
+## Credits
+
+- Background video: a snowfall-at-night clip from [Pixabay](https://pixabay.com/videos/search/black%20snow/), used
+  under the Pixabay Content License.
+- Weather: [Open-Meteo](https://open-meteo.com/) historical weather archive.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
