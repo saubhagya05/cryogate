@@ -9,6 +9,7 @@ a dose, and that rule is enforced in code, not just promised.
 Built solo for WinterHacks 2026 (WeMakeDevs × AWS). It runs on AWS in Mumbai.
 
 - **Try it:** https://main.d1njkuqw54d35y.amplifyapp.com
+- **Watch the demo (3 min):** https://youtu.be/_41AVh-14s8
 - **API health:** https://hcgpsksto5.execute-api.ap-south-1.amazonaws.com/health
 
 ![The overview page: totals across all checks and a list of what needs attention](docs/img/overview.jpg)
