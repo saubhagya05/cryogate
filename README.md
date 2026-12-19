@@ -76,8 +76,9 @@ ran, which function was called, and where it paused to wait for a person.
 
 ![Behind the scenes: the live event history from AWS Step Functions](docs/img/live-aws.jpg)
 
-At the end you can download a PDF report. It is stored so that nobody, including me, can edit or delete it for a set
-period.
+At the end you can download a PDF report. It is stored with a write-once lock (S3 Object Lock), so it can't be quietly
+changed. In this demo the lock lasts one day and an account admin could still override it. A real rollout would use
+the stricter compliance mode and keep reports for years.
 
 ## How it runs on AWS
 
@@ -90,7 +91,7 @@ period.
 | AWS Lambda (container image) | The Shake Test photo reader (OpenCV is too big for a normal Lambda). |
 | Amazon DynamoDB | The state of every shipment and lot, and the "where to resume" token for each paused step. |
 | Amazon S3 | Logger files, weather data, photos and marked-up photos. |
-| S3 Object Lock | PDF reports that can't be changed or deleted. |
+| S3 Object Lock | Protects the PDF reports from being changed or deleted while the lock is on (one day in this demo). |
 | Amazon SNS | Alerts and replacement orders when a lot is destroyed. |
 | AWS Secrets Manager | The AI API key, readable only by the one function that needs it. |
 | Amazon API Gateway | The API. It has rate limits, and browsers can only call it from the CryoGate site. |
